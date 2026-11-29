@@ -1250,7 +1250,9 @@ namespace ftk
 #if defined(FTK_SDL3)
             if (SDL_Window* sdlWindow = p.window->getSDLWindow())
             {
-                if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(
+                const bool primary = !p.gpu && getVBlankPrimary();
+                if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(primary ?
+                    SDL_GetPrimaryDisplay() :
                     SDL_GetDisplayForWindow(sdlWindow)))
                 {
                     if (mode->refresh_rate_numerator > 0 && mode->refresh_rate_denominator > 0)
@@ -1275,7 +1277,9 @@ namespace ftk
         // the refreshes: the Dell's A4000 played worse paced at 60 fps.
         if (p.presentEveryRefresh && !p.vblank && !isOffscreen())
         {
-            p.vblank = std::make_unique<VBlankWatcher>(p.window->getSDLWindow());
+            p.vblank = std::make_unique<VBlankWatcher>(
+                p.window->getSDLWindow(),
+                !p.gpu && getVBlankPrimary());
         }
         std::vector<std::chrono::steady_clock::time_point> marks;
         if (p.vblank && p.vblank->isActive())

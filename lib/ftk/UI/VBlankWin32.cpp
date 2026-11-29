@@ -15,7 +15,9 @@
 #include <dxgi.h>
 
 #include <atomic>
+#include <cstdlib>
 #include <mutex>
+#include <string>
 #include <thread>
 
 namespace ftk
@@ -48,9 +50,20 @@ namespace ftk
         }
     }
 
+    bool getVBlankPrimary()
+    {
+        static const bool out = []
+            {
+                const char* env = std::getenv("FTK_VBLANK_DISPLAY");
+                return env && std::string("primary") == env;
+            }();
+        return out;
+    }
+
     struct VBlankWatcher::Private
     {
         HWND hwnd = nullptr;
+        bool primary = false;
         std::atomic<bool> running{ true };
         std::thread thread;
 
@@ -59,10 +72,11 @@ namespace ftk
         std::chrono::steady_clock::time_point latest;
     };
 
-    VBlankWatcher::VBlankWatcher(SDL_Window* window) :
+    VBlankWatcher::VBlankWatcher(SDL_Window* window, bool primary) :
         _p(new Private)
     {
         Private* p = _p.get();
+        p->primary = primary;
         p->hwnd = static_cast<HWND>(SDL_GetPointerProperty(
             SDL_GetWindowProperties(window),
             SDL_PROP_WINDOW_WIN32_HWND_POINTER,
@@ -79,8 +93,11 @@ namespace ftk
                 IDXGIOutput* output = nullptr;
                 while (p->running)
                 {
-                    // The window can be moved to another monitor.
-                    const HMONITOR current = MonitorFromWindow(p->hwnd, MONITOR_DEFAULTTONEAREST);
+                    // The window can be moved to another monitor, and the
+                    // primary changed.
+                    const HMONITOR current = p->primary ?
+                        MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY) :
+                        MonitorFromWindow(p->hwnd, MONITOR_DEFAULTTONEAREST);
                     if (current != monitor || !output)
                     {
                         if (output)

@@ -8,7 +8,12 @@ namespace ftk
     struct VBlankWatcher::Private
     {};
 
-    VBlankWatcher::VBlankWatcher(SDL_Window*) :
+    bool getVBlankPrimary()
+    {
+        return false;
+    }
+
+    VBlankWatcher::VBlankWatcher(SDL_Window*, bool) :
         _p(new Private)
     {}
 
