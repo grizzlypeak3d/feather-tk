@@ -116,6 +116,14 @@ namespace ftk
         // Whether the swapchain follows the display, which it does unless
         // one was asked for by name.
         bool gpuCompositionAuto = true;
+        //! What the swapchain was last chosen for: the display the window
+        //! is on and whether its HDR is on. It is chosen again only when
+        //! one of them changes: asking what the window supports queries
+        //! the surface, which took AMD's Vulkan driver on Windows about
+        //! 13 ms of a busy core each time (an RX 580 played 60 fps at 30
+        //! ms a frame when it was asked every frame, 2026-11-28).
+        SDL_DisplayID gpuCompositionDisplay = 0;
+        bool gpuCompositionHDR = false;
         //! What was last said of the swapchain in the log, to say when
         //! it changes: a window dragged to another display.
         float gpuWhiteLevel = 0.F;
@@ -166,6 +174,11 @@ namespace ftk
             }
             p.gpuPresent = gpu::Present::create(p.gpuSystem);
             p.gpuCompositionAuto = !gpu::hasCompositionRequest();
+            p.gpuCompositionDisplay = SDL_GetDisplayForWindow(p.window->getSDLWindow());
+            p.gpuCompositionHDR = SDL_GetBooleanProperty(
+                SDL_GetWindowProperties(p.window->getSDLWindow()),
+                SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN,
+                false);
             p.gpuComposition = gpu::setComposition(
                 p.gpuSystem,
                 p.window->getSDLWindow(),
@@ -960,9 +973,19 @@ namespace ftk
         // swapchain, and back again.
         if (p.gpuCompositionAuto && !isOffscreen())
         {
-            const gpu::Composition composition = gpu::getComposition(
-                p.gpuSystem,
-                p.window->getSDLWindow());
+            SDL_Window* sdlWindow = p.window->getSDLWindow();
+            const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow);
+            const bool hdr = SDL_GetBooleanProperty(
+                SDL_GetWindowProperties(sdlWindow),
+                SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN,
+                false);
+            gpu::Composition composition = p.gpuComposition;
+            if (display != p.gpuCompositionDisplay || hdr != p.gpuCompositionHDR)
+            {
+                p.gpuCompositionDisplay = display;
+                p.gpuCompositionHDR = hdr;
+                composition = gpu::getComposition(p.gpuSystem, sdlWindow);
+            }
             bool changed = false;
             if (composition != p.gpuComposition)
             {
@@ -1020,7 +1043,8 @@ namespace ftk
 
         // FTK_GPU_TIMING prints, each second, the time between the frames
         // the window presented, and the longest wait in Render::end() (the
-        // frame before last finishing) and in acquiring the swapchain: for
+        // frame before last finishing), in acquiring the swapchain and in
+        // submitting, which presents (where a driver can wait too): for
         // telling uneven presentation from waiting, where playback judders
         // on one machine and not another.
         static const bool timing = gpu::getEnvFlag("FTK_GPU_TIMING");
@@ -1070,6 +1094,7 @@ namespace ftk
             endDone = std::chrono::steady_clock::now();
         }
         auto acquireDone = endDone;
+        auto submitDone = endDone;
 
         // To the window, which an offscreen one does not have. The
         // swapchain's texture is the window's for this frame only, and
@@ -1103,6 +1128,7 @@ namespace ftk
             {
                 SDL_SubmitGPUCommandBuffer(cmd);
             }
+            submitDone = std::chrono::steady_clock::now();
         }
 
         if (timing)
@@ -1114,6 +1140,7 @@ namespace ftk
                 std::vector<int> intervals;
                 double endMax = 0.0;
                 double acquireMax = 0.0;
+                double submitMax = 0.0;
             };
             static Timing t;
             const auto now = std::chrono::steady_clock::now();
@@ -1131,6 +1158,8 @@ namespace ftk
                 std::chrono::duration<double, std::milli>(endDone - endStart).count());
             t.acquireMax = std::max(t.acquireMax,
                 std::chrono::duration<double, std::milli>(acquireDone - endDone).count());
+            t.submitMax = std::max(t.submitMax,
+                std::chrono::duration<double, std::milli>(submitDone - acquireDone).count());
             if (now - t.second >= std::chrono::seconds(1))
             {
                 std::string list;
@@ -1148,11 +1177,12 @@ namespace ftk
                 }
                 drawnBy.clear();
                 std::fprintf(stderr,
-                    "ftk gpu timing: %d frames, ms between:%s; longest end() %.1f ms, acquire %.1f ms; drawn by: %s\n",
-                    static_cast<int>(t.intervals.size()), list.c_str(), t.endMax, t.acquireMax, by.c_str());
+                    "ftk gpu timing: %d frames, ms between:%s; longest end() %.1f ms, acquire %.1f ms, submit %.1f ms; drawn by: %s\n",
+                    static_cast<int>(t.intervals.size()), list.c_str(), t.endMax, t.acquireMax, t.submitMax, by.c_str());
                 t.intervals.clear();
                 t.endMax = 0.0;
                 t.acquireMax = 0.0;
+                t.submitMax = 0.0;
                 t.second = now;
             }
         }
