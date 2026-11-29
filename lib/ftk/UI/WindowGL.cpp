@@ -1242,6 +1242,13 @@ namespace ftk
                 p.logLine.clear();
             }
         }
+        // Whether the estimate follows the primary monitor (see
+        // getVBlankPrimary()): an OpenGL window only.
+#if defined(FTK_GPU)
+        const bool vblankPrimary = !p.gpu && getVBlankPrimary();
+#else // FTK_GPU
+        const bool vblankPrimary = getVBlankPrimary();
+#endif // FTK_GPU
         // The period from the display the window is on, asked again now and
         // then: the window can be moved to another.
         if (!c.valid || now - c.periodTime > std::chrono::seconds(1))
@@ -1250,8 +1257,7 @@ namespace ftk
 #if defined(FTK_SDL3)
             if (SDL_Window* sdlWindow = p.window->getSDLWindow())
             {
-                const bool primary = !p.gpu && getVBlankPrimary();
-                if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(primary ?
+                if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(vblankPrimary ?
                     SDL_GetPrimaryDisplay() :
                     SDL_GetDisplayForWindow(sdlWindow)))
                 {
@@ -1279,7 +1285,7 @@ namespace ftk
         {
             p.vblank = std::make_unique<VBlankWatcher>(
                 p.window->getSDLWindow(),
-                !p.gpu && getVBlankPrimary());
+                vblankPrimary);
         }
         std::vector<std::chrono::steady_clock::time_point> marks;
         if (p.vblank && p.vblank->isActive())
