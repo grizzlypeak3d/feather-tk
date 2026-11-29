@@ -17,6 +17,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <stdexcept>
@@ -153,15 +154,24 @@ namespace ftk
 
                 // The formats the textures are made in, some of which
                 // Vulkan leaves to the driver. Sixteen bit normalized ones
-                // are kept as half float where they are missing; nothing
-                // falls back from any other, so a texture that cannot be
-                // made is explained here.
+                // are kept as half float where they are missing; without
+                // any other this renderer cannot draw every image, so it is
+                // not used and OpenGL draws instead (gpu::start()).
+                // FTK_GPU_REFUSE_FORMATS, names as below separated by
+                // commas, takes some away, to try that on a device that
+                // has them all.
                 struct TextureFormat
                 {
                     SDL_GPUTextureFormat format;
                     std::string name;
                 };
+                std::vector<std::string> refused;
+                if (const char* env = std::getenv("FTK_GPU_REFUSE_FORMATS"))
+                {
+                    refused = split(env, ',');
+                }
                 std::vector<std::string> missing;
+                std::vector<std::string> needed;
                 for (const TextureFormat& i :
                     {
                         TextureFormat{ SDL_GPU_TEXTUREFORMAT_R8_UNORM, "R8" },
@@ -182,9 +192,18 @@ namespace ftk
                         p.device,
                         i.format,
                         SDL_GPU_TEXTURETYPE_2D,
-                        SDL_GPU_TEXTUREUSAGE_SAMPLER))
+                        SDL_GPU_TEXTUREUSAGE_SAMPLER) ||
+                        std::find(refused.begin(), refused.end(), i.name) != refused.end())
                     {
                         missing.push_back(i.name);
+                        const bool unorm16 =
+                            SDL_GPU_TEXTUREFORMAT_R16_UNORM == i.format ||
+                            SDL_GPU_TEXTUREFORMAT_R16G16_UNORM == i.format ||
+                            SDL_GPU_TEXTUREFORMAT_R16G16B16A16_UNORM == i.format;
+                        if (!unorm16)
+                        {
+                            needed.push_back(i.name);
+                        }
                     }
                 }
                 _log(
@@ -192,6 +211,14 @@ namespace ftk
                         arg(missing.empty() ? "all supported" : "not supported: " + join(missing, ", ")).
                         arg(hasUNorm16(p.device) ? "" : "; sixteen bit normalized are kept as half float"),
                     missing.empty() ? LogType::Message : LogType::Warning);
+                if (!needed.empty())
+                {
+                    SDL_DestroyGPUDevice(p.device);
+                    p.device = nullptr;
+                    throw std::runtime_error(
+                        Format("This GPU cannot make textures this renderer needs: {0}").
+                            arg(join(needed, ", ")));
+                }
             }
             return p.device;
         }
