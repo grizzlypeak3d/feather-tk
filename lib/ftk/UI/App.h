@@ -84,10 +84,11 @@ namespace ftk
     //! Get whether playback is paced to the display when nothing else is
     //! asked for (see App::setDisplayPaced()): on macOS and Windows, where
     //! a capture of the display measured it, hitches a minute at 60, 30
-    //! and 24 fps going from as many as 550 to a few or none; not on
-    //! Linux, where Intel's OpenGL on Wayland played far worse paced
-    //! (2300 a minute at 60 fps against 120), nor on iOS, whose loop is the
-    //! display link already, nor the web, whose loop is the browser's.
+    //! and 24 fps going from as many as 550 to a few or none, and on iOS,
+    //! where an iPad's HDMI output went from about 43 slips a minute at
+    //! 60 fps to the few its 59.94 Hz makes; not on Linux, where Intel's
+    //! OpenGL on Wayland played far worse paced (2300 a minute at 60 fps
+    //! against 120), nor the web, whose loop is the browser's.
     FTK_UI_API bool getDefaultDisplayPaced();
 
     //! Get display scales.

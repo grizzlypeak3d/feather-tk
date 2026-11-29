@@ -123,7 +123,7 @@ namespace ftk
 
     bool getDefaultDisplayPaced()
     {
-#if defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IPHONE) || defined(__linux__)
+#if defined(__EMSCRIPTEN__) || defined(__linux__)
         return false;
 #else
         return true;
