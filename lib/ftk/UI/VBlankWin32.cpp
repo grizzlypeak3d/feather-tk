@@ -24,15 +24,17 @@ namespace ftk
 {
     namespace
     {
-        //! The DXGI output showing a monitor, or nothing.
+        //! The DXGI output showing a monitor, or nothing. Without a desktop,
+        //! as in a service or over SSH, listing the outputs fails with
+        //! DXGI_ERROR_NOT_CURRENTLY_AVAILABLE rather than not found.
         IDXGIOutput* findOutput(IDXGIFactory1* factory, HMONITOR monitor)
         {
             IDXGIOutput* out = nullptr;
             IDXGIAdapter1* adapter = nullptr;
-            for (UINT a = 0; !out && factory->EnumAdapters1(a, &adapter) != DXGI_ERROR_NOT_FOUND; ++a)
+            for (UINT a = 0; !out && SUCCEEDED(factory->EnumAdapters1(a, &adapter)); ++a)
             {
                 IDXGIOutput* output = nullptr;
-                for (UINT o = 0; !out && adapter->EnumOutputs(o, &output) != DXGI_ERROR_NOT_FOUND; ++o)
+                for (UINT o = 0; !out && SUCCEEDED(adapter->EnumOutputs(o, &output)); ++o)
                 {
                     DXGI_OUTPUT_DESC desc;
                     if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == monitor)
