@@ -13,6 +13,9 @@
 
 #if defined(FTK_NFD)
 #include <nfd.hpp>
+#if defined(_WIN32) && defined(FTK_SDL3)
+#include <SDL3/SDL.h>
+#endif // _WIN32 && FTK_SDL3
 #endif // FTK_NFD
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -27,6 +30,39 @@
 
 namespace ftk
 {
+#if defined(FTK_NFD)
+    namespace
+    {
+        //! The window a native dialog belongs to, so that it opens above
+        //! it. On Windows SDL keeps a full screen window that has the focus
+        //! above all the others, and a dialog without one opened under it:
+        //! the application waited on a dialog nobody could see, and looked
+        //! hung. Elsewhere none, as before.
+        nfdwindowhandle_t getParentWindow(
+            [[maybe_unused]] const std::shared_ptr<IWindow>& window)
+        {
+            nfdwindowhandle_t out = {};
+#if defined(_WIN32) && defined(FTK_SDL3)
+            if (window)
+            {
+                if (SDL_Window* sdlWindow = SDL_GetWindowFromID(window->getID()))
+                {
+                    if (void* hwnd = SDL_GetPointerProperty(
+                        SDL_GetWindowProperties(sdlWindow),
+                        SDL_PROP_WINDOW_WIN32_HWND_POINTER,
+                        nullptr))
+                    {
+                        out.type = NFD_WINDOW_HANDLE_TYPE_WINDOWS;
+                        out.handle = hwnd;
+                    }
+                }
+            }
+#endif // _WIN32 && FTK_SDL3
+            return out;
+        }
+    }
+#endif // FTK_NFD
+
     struct FileBrowserSystem::Private
     {
         bool native = true;
@@ -160,6 +196,7 @@ namespace ftk
             const nfdfiltersize_t filterCount = static_cast<nfdfiltersize_t>(filterItems.size());
             const std::string defaultPathStr = fromFileSystem(options.path);
             const nfdu8char_t* defaultPath = defaultPathStr.empty() ? nullptr : defaultPathStr.c_str();
+            const nfdwindowhandle_t parent = getParentWindow(window);
 
             // Opening more than one is its own call and returns a path set
             // rather than a path, so it is handled apart from the rest.
@@ -167,7 +204,7 @@ namespace ftk
             {
                 const nfdpathset_t* outPaths = nullptr;
                 if (NFD_OKAY == NFD::OpenDialogMultiple(
-                    outPaths, filterList, filterCount, defaultPath))
+                    outPaths, filterList, filterCount, defaultPath, parent))
                 {
                     std::vector<Path> paths;
                     nfdpathsetsize_t count = 0;
@@ -195,7 +232,7 @@ namespace ftk
                 switch (options.mode)
                 {
                 case FileBrowserMode::Open:
-                    NFD::OpenDialog(outPath, filterList, filterCount, defaultPath);
+                    NFD::OpenDialog(outPath, filterList, filterCount, defaultPath, parent);
                     break;
                 case FileBrowserMode::Save:
                     NFD::SaveDialog(
@@ -205,10 +242,11 @@ namespace ftk
                         defaultPath,
                         options.fileName.empty() ?
                             nullptr :
-                            options.fileName.c_str());
+                            options.fileName.c_str(),
+                        parent);
                     break;
                 case FileBrowserMode::Dir:
-                    NFD::PickFolder(outPath, defaultPath);
+                    NFD::PickFolder(outPath, defaultPath, parent);
                     break;
                 default: break;
                 }
