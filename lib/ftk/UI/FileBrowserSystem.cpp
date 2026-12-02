@@ -16,6 +16,9 @@
 #if defined(_WIN32) && defined(FTK_SDL3)
 #include <SDL3/SDL.h>
 #endif // _WIN32 && FTK_SDL3
+#if defined(_WIN32) && defined(FTK_GPU)
+#include <ftk/GPU/System.h>
+#endif // _WIN32 && FTK_GPU
 #endif // FTK_NFD
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -152,6 +155,19 @@ namespace ftk
     {
         FTK_P();
         bool native = p.native && !options.builtIn;
+#if defined(FTK_NFD) && defined(_WIN32) && defined(FTK_GPU)
+        // Not over a full screen window the GPU renderer draws: Windows
+        // shows such a window directly rather than through the desktop's
+        // compositing, and a native dialog only appears with the window's
+        // next present, which does not come while the application waits
+        // on the dialog. It stayed out of sight, owned or not, and the
+        // application looked hung (Vulkan on an RX 580; OpenGL showed
+        // it). The built-in browser is drawn in the window.
+        if (native && window && window->isFullScreen() && gpu::isEnabled())
+        {
+            native = false;
+        }
+#endif // FTK_NFD && _WIN32 && FTK_GPU
 #if defined(FTK_NFD)
         // Initialized here rather than at startup. On macOS it makes the
         // application object, and SDL only makes an application a regular
