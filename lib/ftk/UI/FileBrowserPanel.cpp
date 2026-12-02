@@ -307,17 +307,13 @@ namespace ftk
             context, getFileBrowserLayoutLabels());
         p.layoutComboBox->setHStretch(ftk::Stretch::Expanding);
         p.layoutComboBox->setTooltip(
-            "How the files are arranged: a list with their\n"
-            "details, or tiles of larger thumbnails.");
+            "Show the files as a list with details, or tiles of thumbnails.");
 
         p.thumbnailsComboBox = ftk::ComboBox::create(
             context, getFileBrowserThumbnailsLabels());
         p.thumbnailsComboBox->setHStretch(ftk::Stretch::Expanding);
         p.thumbnailsComboBox->setTooltip(
-            "How large the thumbnails are.\n"
-            "\n"
-            "Reading them is work, and a directory at the\n"
-            "other end of a network is where that is felt.");
+            "The size of the thumbnails.");
 
         p.seqCheckBox = ftk::CheckBox::create(context);
         p.seqCheckBox->setHStretch(ftk::Stretch::Expanding);

@@ -46,8 +46,9 @@ namespace ftk
         // used. Replaceable by setTooltip() for anything that wants to say
         // more.
         setTooltip(
-            "Drag to change the value\n"
-            "Ctrl for finer steps, Shift for coarser");
+            "Drag to change the value.\n"
+            "\n"
+            "Ctrl for finer steps, Shift for coarser.");
     }
 
     ShuttleWidget::ShuttleWidget() :
