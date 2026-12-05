@@ -13,7 +13,9 @@ namespace ftk
 
     constexpr std::chrono::milliseconds tooltipTimeout(1000);
 
-    //! Tooltip.
+    //! Tooltip. The text is wrapped to about 70 characters (see
+    //! Label::setWrap()), so it can be written as paragraphs; a line break
+    //! in it is kept.
     class FTK_UI_API_TYPE Tooltip : public IPopup
     {
     protected:

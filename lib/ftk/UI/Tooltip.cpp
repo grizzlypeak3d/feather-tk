@@ -52,6 +52,7 @@ namespace ftk
         p.label->setText(text);
         p.label->setTextRole(ColorRole::TooltipText);
         p.label->setMarginRole(SizeRole::MarginSmall);
+        p.label->setWrap(70);
 
         setParent(window);
     }
