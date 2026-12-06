@@ -107,10 +107,13 @@ namespace ftk
         const std::string& pattern,
         CaseCompare = CaseCompare::Sensitive);
 
-    //! Convert a regular string to a wide string.
+    //! Convert a UTF-8 string to a wide string: UTF-16 where wchar_t is
+    //! two bytes (Windows), UTF-32 elsewhere. Malformed input becomes the
+    //! replacement character.
     FTK_CORE_API std::wstring toWide(const std::string&);
 
-    //! Convert a wide string to a regular string.
+    //! Convert a wide string to UTF-8. A lone surrogate becomes the
+    //! replacement character.
     FTK_CORE_API std::string fromWide(const std::wstring&);
 
     //! Get a boolean label.

@@ -180,6 +180,33 @@ namespace ftk
                 const std::wstring w = toWide(s);
                 FTK_CHECK(s == fromWide(w));
             }
+            {
+                // Two, three and four byte sequences: e acute, the euro sign
+                // and an emoji, which is a surrogate pair in UTF-16.
+                const std::string s("a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80z");
+                const std::wstring w = toWide(s);
+                FTK_CHECK(w.size() == (sizeof(wchar_t) == 2 ? 6 : 5));
+                FTK_CHECK(0xE9 == static_cast<char32_t>(w[1]));
+                FTK_CHECK(0x20AC == static_cast<char32_t>(w[2]));
+                FTK_CHECK(s == fromWide(w));
+            }
+            {
+                // Malformed UTF-8: a stray continuation byte, a byte that
+                // never starts a sequence, an overlong encoding, a surrogate
+                // and a sequence cut short.
+                const std::wstring replacement(1, static_cast<wchar_t>(0xFFFD));
+                FTK_CHECK(replacement == toWide("\x80"));
+                FTK_CHECK(replacement == toWide("\xFF"));
+                FTK_CHECK(replacement == toWide("\xC0\xAF"));
+                FTK_CHECK(replacement == toWide("\xED\xA0\x80"));
+                FTK_CHECK(replacement == toWide("\xE2\x82"));
+                FTK_CHECK(L"a" + replacement + L"b" == toWide("a\xE2\x82" "b"));
+            }
+            {
+                // A lone surrogate, as a Windows file name can hold.
+                const std::wstring w(1, static_cast<wchar_t>(0xD800));
+                FTK_CHECK("\xEF\xBF\xBD" == fromWide(w));
+            }
         }
 
         void StringTest::_filler()

@@ -6,8 +6,7 @@
 #include <ftk/Core/Random.h>
 
 #include <algorithm>
-#include <codecvt>
-#include <locale>
+#include <cctype>
 
 namespace ftk
 {
@@ -406,16 +405,147 @@ namespace ftk
         return p == pattern.size();
     }
 
+    namespace
+    {
+        const char32_t replacementChar = 0xFFFD;
+
+        bool isSurrogate(char32_t value)
+        {
+            return value >= 0xD800 && value <= 0xDFFF;
+        }
+
+        //! Decode the UTF-8 sequence at the index and move past it. A
+        //! malformed sequence is the replacement character, and decoding
+        //! goes on from the first byte that is not part of it.
+        char32_t decodeUTF8(const std::string& value, size_t& i)
+        {
+            const unsigned char lead = static_cast<unsigned char>(value[i]);
+            ++i;
+            if (lead < 0x80)
+            {
+                return lead;
+            }
+            size_t count = 0;
+            char32_t out = 0;
+            char32_t min = 0;
+            if ((lead & 0xE0) == 0xC0)
+            {
+                count = 1;
+                out = lead & 0x1F;
+                min = 0x80;
+            }
+            else if ((lead & 0xF0) == 0xE0)
+            {
+                count = 2;
+                out = lead & 0x0F;
+                min = 0x800;
+            }
+            else if ((lead & 0xF8) == 0xF0)
+            {
+                count = 3;
+                out = lead & 0x07;
+                min = 0x10000;
+            }
+            else
+            {
+                return replacementChar;
+            }
+            for (size_t j = 0; j < count; ++j, ++i)
+            {
+                if (i >= value.size() ||
+                    (static_cast<unsigned char>(value[i]) & 0xC0) != 0x80)
+                {
+                    return replacementChar;
+                }
+                out = (out << 6) | (static_cast<unsigned char>(value[i]) & 0x3F);
+            }
+            if (out < min || out > 0x10FFFF || isSurrogate(out))
+            {
+                return replacementChar;
+            }
+            return out;
+        }
+
+        void encodeUTF8(char32_t value, std::string& out)
+        {
+            if (value < 0x80)
+            {
+                out.push_back(static_cast<char>(value));
+            }
+            else if (value < 0x800)
+            {
+                out.push_back(static_cast<char>(0xC0 | (value >> 6)));
+                out.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+            }
+            else if (value < 0x10000)
+            {
+                out.push_back(static_cast<char>(0xE0 | (value >> 12)));
+                out.push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+            }
+            else
+            {
+                out.push_back(static_cast<char>(0xF0 | (value >> 18)));
+                out.push_back(static_cast<char>(0x80 | ((value >> 12) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | ((value >> 6) & 0x3F)));
+                out.push_back(static_cast<char>(0x80 | (value & 0x3F)));
+            }
+        }
+    }
+
     std::wstring toWide(const std::string& value)
     {
-        std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t> converter;
-        return converter.from_bytes(value);
+        std::wstring out;
+        out.reserve(value.size());
+        size_t i = 0;
+        while (i < value.size())
+        {
+            const char32_t c = decodeUTF8(value, i);
+            if constexpr (sizeof(wchar_t) == 2)
+            {
+                // UTF-16, as on Windows: a surrogate pair past the BMP.
+                if (c >= 0x10000)
+                {
+                    const char32_t v = c - 0x10000;
+                    out.push_back(static_cast<wchar_t>(0xD800 + (v >> 10)));
+                    out.push_back(static_cast<wchar_t>(0xDC00 + (v & 0x3FF)));
+                    continue;
+                }
+            }
+            out.push_back(static_cast<wchar_t>(c));
+        }
+        return out;
     }
 
     std::string fromWide(const std::wstring& value)
     {
-        std::wstring_convert<std::codecvt_utf8<wchar_t>, wchar_t> converter;
-        return converter.to_bytes(value);
+        std::string out;
+        out.reserve(value.size());
+        for (size_t i = 0; i < value.size(); ++i)
+        {
+            char32_t c = static_cast<char32_t>(value[i]);
+            if constexpr (sizeof(wchar_t) == 2)
+            {
+                c &= 0xFFFF;
+                if (c >= 0xD800 && c <= 0xDBFF && i + 1 < value.size())
+                {
+                    const char32_t low = static_cast<char32_t>(value[i + 1]) & 0xFFFF;
+                    if (low >= 0xDC00 && low <= 0xDFFF)
+                    {
+                        c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
+                        ++i;
+                    }
+                }
+            }
+            // A lone surrogate, as a Windows file name can hold, or a value
+            // past Unicode.
+            if (isSurrogate(c) || c > 0x10FFFF)
+            {
+                c = replacementChar;
+            }
+            encodeUTF8(c, out);
+        }
+        return out;
     }
 
     std::string boolLabel(bool value)
