@@ -486,9 +486,9 @@ namespace ftk
             p.diag.glyphs += glyphCount;
 
             // A glyph's place in the atlas, put there the first time.
-            const int border = 1;
+            constexpr int border = 1;
             const float atlasSize = static_cast<float>(p.glyphAtlasSize);
-            const auto getItem = [&p, border, atlasSize](
+            const auto getItem = [&p, atlasSize](
                 const std::shared_ptr<Glyph>& glyph,
                 RangeF& u,
                 RangeF& v)
