@@ -85,11 +85,10 @@ set(SDL3_ARGS
 # that display, and the window stayed full screen on the other one.
 # And one for a Shift held down in another window, so that a Shift+drag
 # that is the window's first click is one (DJV #973): Windows presses it in
-# SDL's keyboard state when the window gains the focus, macOS from the
-# first click's own modifiers, and X11 reconciles the keyboard on a click
-# that comes before the focus, as it otherwise does only on the focus.
-# SDL 3.4.22 syncs the macOS modifiers when a window becomes key, which may
-# make the first-click part there unneeded: check with DJV #973's steps.
+# SDL's keyboard state when the window gains the focus, and X11 reconciles
+# the keyboard on a click that comes before the focus, as it otherwise does
+# only on the focus. macOS needs nothing since SDL 3.4.22, which syncs the
+# modifiers when a window becomes key.
 ExternalProject_Add(
     SDL3
     PREFIX ${CMAKE_CURRENT_BINARY_DIR}/SDL3
