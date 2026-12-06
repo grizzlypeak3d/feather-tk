@@ -1,0 +1,33 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2ccbab9..7424160 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -233,10 +233,6 @@ set(ZLIB_SRCS
+     uncompr.c
+     zutil.c)
+ 
+-if(WIN32)
+-    set(zlib_static_suffix "s")
+-    set(CMAKE_DEBUG_POSTFIX "d")
+-endif(WIN32)
+ 
+ if(ZLIB_BUILD_SHARED)
+     add_library(
+@@ -277,7 +273,7 @@ if(ZLIB_BUILD_SHARED)
+             PUBLIC_HEADER "${ZLIB_PUBLIC_HDRS}")
+ 
+     if(MSVC)
+-        set_target_properties(zlib PROPERTIES OUTPUT_NAME libz)
++        set_target_properties(zlib PROPERTIES OUTPUT_NAME zlib)
+     else(MSVC)
+         set_target_properties(zlib PROPERTIES OUTPUT_NAME z)
+     endif(MSVC)
+@@ -324,7 +320,7 @@ if(ZLIB_BUILD_STATIC)
+     if(MSVC)
+         set_target_properties(zlibstatic
+             PROPERTIES
+-                ARCHIVE_OUTPUT_NAME libz${zlib_static_suffix})
++                ARCHIVE_OUTPUT_NAME zlib)
+     else(MSVC)
+         set_target_properties(zlibstatic
+             PROPERTIES

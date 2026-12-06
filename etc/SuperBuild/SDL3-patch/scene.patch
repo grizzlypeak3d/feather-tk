@@ -1,5 +1,5 @@
 diff --git a/src/video/uikit/SDL_uikitvideo.m b/src/video/uikit/SDL_uikitvideo.m
-index 97aeb9443..7ba99d62b 100644
+index 709974b..338f68e 100644
 --- a/src/video/uikit/SDL_uikitvideo.m
 +++ b/src/video/uikit/SDL_uikitvideo.m
 @@ -87,6 +87,9 @@ static void UIKit_DeleteDevice(SDL_VideoDevice *device)
@@ -13,13 +13,13 @@ index 97aeb9443..7ba99d62b 100644
          device->SetWindowSize = UIKit_SetWindowSize;
          device->ShowWindow = UIKit_ShowWindow;
 diff --git a/src/video/uikit/SDL_uikitwindow.h b/src/video/uikit/SDL_uikitwindow.h
-index 79b969c05..ab7dda5e9 100644
+index a285dc7..9da009e 100644
 --- a/src/video/uikit/SDL_uikitwindow.h
 +++ b/src/video/uikit/SDL_uikitwindow.h
-@@ -26,6 +26,9 @@
- #import "SDL_uikitview.h"
- #import "SDL_uikitviewcontroller.h"
+@@ -28,6 +28,9 @@
  
+ extern void UIKit_InitWindowFocus(void);
+ extern void UIKit_QuitWindowFocus(void);
 +#ifndef SDL_PLATFORM_VISIONOS
 +extern SDL_DisplayID UIKit_GetDisplayForWindow(SDL_VideoDevice *_this, SDL_Window *window);
 +#endif
@@ -27,10 +27,10 @@ index 79b969c05..ab7dda5e9 100644
  extern void UIKit_SetWindowTitle(SDL_VideoDevice *_this, SDL_Window *window);
  extern void UIKit_SetWindowSize(SDL_VideoDevice *_this, SDL_Window *window);
 diff --git a/src/video/uikit/SDL_uikitwindow.m b/src/video/uikit/SDL_uikitwindow.m
-index 0ee736446..4585e7a52 100644
+index 11d8c55..ae8cc98 100644
 --- a/src/video/uikit/SDL_uikitwindow.m
 +++ b/src/video/uikit/SDL_uikitwindow.m
-@@ -126,6 +126,44 @@ static bool SetupWindowData(SDL_VideoDevice *_this, SDL_Window *window, UIWindow
+@@ -201,6 +201,44 @@ static bool SetupWindowData(SDL_VideoDevice *_this, SDL_Window *window, UIWindow
      return true;
  }
  
@@ -75,7 +75,7 @@ index 0ee736446..4585e7a52 100644
  bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_PropertiesID create_props)
  {
      @autoreleasepool {
-@@ -133,6 +171,28 @@ bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Properti
+@@ -208,6 +246,28 @@ bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Properti
          SDL_UIKitDisplayData *data = (__bridge SDL_UIKitDisplayData *)display->internal;
          SDL_Window *other;
  
@@ -104,27 +104,7 @@ index 0ee736446..4585e7a52 100644
          // We currently only handle a single window per display on iOS
          for (other = _this->windows; other; other = other->next) {
              if (other != window && SDL_GetVideoDisplayForWindow(other) == display) {
-@@ -174,6 +234,19 @@ bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Properti
-         UIWindow *uiwindow = nil;
-         if (@available(iOS 13.0, tvOS 13.0, *)) {
-             UIWindowScene *scene = (__bridge UIWindowScene *)SDL_GetPointerProperty(create_props, SDL_PROP_WINDOW_CREATE_WINDOWSCENE_POINTER, NULL);
-+            if (!scene) {
-+                /* The scene on the display the window is for: with an
-+                   external display attached, the system has a foreground
-+                   scene for it as well, and taking any foreground scene put
-+                   the window on the external display. */
-+                for (UIScene *candidate in [UIApplication sharedApplication].connectedScenes) {
-+                    if ([candidate isKindOfClass:[UIWindowScene class]] &&
-+                        ((UIWindowScene *)candidate).screen == data.uiscreen) {
-+                        scene = (UIWindowScene *)candidate;
-+                        break;
-+                    }
-+                }
-+            }
-             if (!scene) {
-                 scene = UIKit_GetActiveWindowScene();
-             }
-@@ -192,7 +265,7 @@ bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Properti
+@@ -273,7 +333,7 @@ bool UIKit_CreateWindow(SDL_VideoDevice *_this, SDL_Window *window, SDL_Properti
  
          // put the window on an external display if appropriate.
  #ifndef SDL_PLATFORM_VISIONOS
@@ -133,25 +113,19 @@ index 0ee736446..4585e7a52 100644
              [uiwindow setScreen:data.uiscreen];
          }
  #endif
-@@ -236,15 +309,18 @@ void UIKit_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
+@@ -317,10 +377,13 @@ void UIKit_ShowWindow(SDL_VideoDevice *_this, SDL_Window *window)
  {
      @autoreleasepool {
          SDL_UIKitWindowData *data = (__bridge SDL_UIKitWindowData *)window->internal;
 -        [data.uiwindow makeKeyAndVisible];
--
--        // Make this window the current mouse focus for touch input
-         SDL_VideoDisplay *display = SDL_GetVideoDisplayForWindow(window);
-         SDL_UIKitDisplayData *displaydata = (__bridge SDL_UIKitDisplayData *)display->internal;
- #ifndef SDL_PLATFORM_VISIONOS
--        if (displaydata.uiscreen == [UIScreen mainScreen])
-+        if (displaydata.uiscreen != [UIScreen mainScreen]) {
++        if (!UIKit_IsFocusableWindow(data.uiwindow)) {
 +            // Shown, but the device's window keeps the keyboard.
 +            data.uiwindow.hidden = NO;
-+        } else
- #endif
-         {
++        } else {
 +            [data.uiwindow makeKeyAndVisible];
-+
+ 
+-        // Make this window the current mouse focus for touch input
+-        if (UIKit_IsFocusableWindow(data.uiwindow)) {
 +            // Make this window the current mouse focus for touch input
              SDL_SetMouseFocus(window);
              SDL_SetKeyboardFocus(window);

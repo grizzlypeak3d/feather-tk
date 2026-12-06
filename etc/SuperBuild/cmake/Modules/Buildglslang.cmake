@@ -5,7 +5,7 @@ include(ExternalProject)
 # not known until the program runs. Without the optimizer, which wants
 # SPIRV-Tools and is not needed to compile.
 set(glslang_GIT_REPOSITORY "https://github.com/KhronosGroup/glslang.git")
-set(glslang_GIT_TAG "16.6.0")
+set(glslang_GIT_TAG "16.7.0")
 
 set(glslang_ARGS
     ${ftk_DEPS_ARGS}

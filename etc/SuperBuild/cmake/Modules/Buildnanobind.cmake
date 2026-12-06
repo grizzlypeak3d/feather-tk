@@ -1,7 +1,7 @@
 include(ExternalProject)
 
 set(nanobind_GIT_REPOSITORY "https://github.com/wjakob/nanobind.git")
-set(nanobind_GIT_TAG "v3.0.1")
+set(nanobind_GIT_TAG "v3.1.0")
 
 set(nanobind_ARGS
     ${ftk_DEPS_ARGS}

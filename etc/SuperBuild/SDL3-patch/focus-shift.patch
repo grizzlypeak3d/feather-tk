@@ -1,21 +1,21 @@
 diff --git a/src/video/cocoa/SDL_cocoakeyboard.h b/src/video/cocoa/SDL_cocoakeyboard.h
-index 3674c1180..f5912a335 100644
+index dcc6e5f..921f8ec 100644
 --- a/src/video/cocoa/SDL_cocoakeyboard.h
 +++ b/src/video/cocoa/SDL_cocoakeyboard.h
-@@ -25,6 +25,7 @@
- 
+@@ -26,6 +26,7 @@
  extern void Cocoa_InitKeyboard(SDL_VideoDevice *_this);
  extern void Cocoa_HandleKeyEvent(SDL_VideoDevice *_this, NSEvent *event);
+ extern void Cocoa_SyncModifierKeysWithSystem(void);
 +extern void Cocoa_SyncShift(NSEvent *event);
  extern void Cocoa_QuitKeyboard(SDL_VideoDevice *_this);
  
  extern bool Cocoa_StartTextInput(SDL_VideoDevice *_this, SDL_Window *window, SDL_PropertiesID props);
 diff --git a/src/video/cocoa/SDL_cocoakeyboard.m b/src/video/cocoa/SDL_cocoakeyboard.m
-index dfec20fe7..05ea57523 100644
+index 9dd2889..62e726a 100644
 --- a/src/video/cocoa/SDL_cocoakeyboard.m
 +++ b/src/video/cocoa/SDL_cocoakeyboard.m
-@@ -287,6 +287,25 @@ static void HandleModifiers(SDL_VideoDevice *_this, SDL_Scancode code, unsigned
-     }
+@@ -300,6 +300,25 @@ void Cocoa_SyncModifierKeysWithSystem(void)
+     SyncModifierKeys(modifierFlags);
  }
  
 +/* A Shift held down while another application was in front was pressed
@@ -41,10 +41,10 @@ index dfec20fe7..05ea57523 100644
  {
      TISInputSourceRef key_layout;
 diff --git a/src/video/cocoa/SDL_cocoawindow.m b/src/video/cocoa/SDL_cocoawindow.m
-index 51eda933a..f449ab5f5 100644
+index 0fee2fb..0ad4a8f 100644
 --- a/src/video/cocoa/SDL_cocoawindow.m
 +++ b/src/video/cocoa/SDL_cocoawindow.m
-@@ -1798,6 +1798,7 @@ - (void)mouseDown:(NSEvent *)theEvent
+@@ -1830,6 +1830,7 @@ - (void)mouseDown:(NSEvent *)theEvent
          return; // dragging, drop event.
      }
  
@@ -53,7 +53,7 @@ index 51eda933a..f449ab5f5 100644
  }
  
 diff --git a/src/video/windows/SDL_windowsevents.c b/src/video/windows/SDL_windowsevents.c
-index ae69f98ed..44023a3b1 100644
+index a7c45ee..044df89 100644
 --- a/src/video/windows/SDL_windowsevents.c
 +++ b/src/video/windows/SDL_windowsevents.c
 @@ -378,6 +378,20 @@ static void WIN_UpdateFocus(SDL_Window *window, bool expect_focus, LPPOINT pos)
@@ -78,45 +78,10 @@ index ae69f98ed..44023a3b1 100644
  
          SDL_ToggleModState(SDL_KMOD_CAPS, (GetKeyState(VK_CAPITAL) & 0x0001) ? true : false);
 diff --git a/src/video/x11/SDL_x11events.c b/src/video/x11/SDL_x11events.c
-index dd44207f6..f2c2eb229 100644
+index 1b2b700..16f1359 100644
 --- a/src/video/x11/SDL_x11events.c
 +++ b/src/video/x11/SDL_x11events.c
-@@ -562,7 +562,11 @@ void X11_ReconcileKeyboardState(SDL_VideoDevice *_this)
-         const bool x11KeyPressed = (keys[keycode / 8] & (1 << (keycode % 8))) != 0;
-         const bool sdlKeyPressed = keystate[scancode];
- 
--        if (x11KeyPressed && !sdlKeyPressed) {
-+        /* From SDL 3.4.20: a modifier SDL already has down is counted again,
-+           since the state was cleared above. KeymapNotify follows FocusIn and
-+           reconciles a second time, which dropped a Shift held down in another
-+           window from the modifiers (DJV #973). */
-+        if (x11KeyPressed) {
-             // Only update modifier state for keys that are pressed in another application
-             switch (SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false)) {
-             case SDLK_LCTRL:
-@@ -576,14 +580,18 @@ void X11_ReconcileKeyboardState(SDL_VideoDevice *_this)
-             case SDLK_MODE:
-             case SDLK_LEVEL5_SHIFT:
-                 X11_HandleModifierKeys(videodata, scancode, true);
--                SDL_SendKeyboardKeyIgnoreModifiers(0, SDL_GLOBAL_KEYBOARD_ID, keycode, scancode, true);
-+                if (!sdlKeyPressed) {
-+                    SDL_SendKeyboardKeyIgnoreModifiers(0, SDL_GLOBAL_KEYBOARD_ID, keycode, scancode, true);
-+                }
-                 break;
-             default:
-                 break;
-             }
--        } else if (!x11KeyPressed && sdlKeyPressed) {
-+        } else {
-             X11_HandleModifierKeys(videodata, scancode, false);
--            SDL_SendKeyboardKeyIgnoreModifiers(0, SDL_GLOBAL_KEYBOARD_ID, keycode, scancode, false);
-+            if (sdlKeyPressed) {
-+                SDL_SendKeyboardKeyIgnoreModifiers(0, SDL_GLOBAL_KEYBOARD_ID, keycode, scancode, false);
-+            }
-         }
-     }
- 
-@@ -1149,6 +1157,14 @@ void X11_HandleButtonPress(SDL_VideoDevice *_this, SDL_WindowData *windowdata, S
+@@ -1178,6 +1178,14 @@ void X11_HandleButtonPress(SDL_VideoDevice *_this, SDL_WindowData *windowdata, S
      if (X11_IsWheelEvent(button, &xticks, &yticks)) {
          SDL_SendMouseWheel(timestamp, window, mouseID, (float)-xticks, (float)yticks, SDL_MOUSEWHEEL_NORMAL);
      } else {

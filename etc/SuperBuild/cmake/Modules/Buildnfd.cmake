@@ -1,7 +1,7 @@
 include(ExternalProject)
 
 set(nfd_GIT_REPOSITORY "https://github.com/btzy/nativefiledialog-extended.git")
-set(nfd_GIT_TAG "v1.2.1")
+set(nfd_GIT_TAG "v1.4.1")
 
 set(nfd_ARGS
     ${ftk_DEPS_ARGS}

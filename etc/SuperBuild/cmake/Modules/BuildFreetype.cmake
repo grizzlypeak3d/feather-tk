@@ -1,7 +1,7 @@
 include(ExternalProject)
 
 set(Freetype_GIT_REPOSITORY "https://github.com/freetype/freetype.git")
-set(Freetype_GIT_TAG "VER-2-14-1")
+set(Freetype_GIT_TAG "VER-2-15-0")
 
 set(Freetype_DEPS)
 if(ftk_ZLIB)
@@ -14,7 +14,10 @@ set(Freetype_ARGS
     -DFT_DISABLE_BZIP2=ON
     -DFT_DISABLE_PNG=ON
     -DFT_DISABLE_HARFBUZZ=ON
-    -DFT_DISABLE_BROTLI=ON)
+    -DFT_DISABLE_BROTLI=ON
+    # Apple's HVF fonts, new in 2.15, found in the macOS SDK: the static
+    # library would need the HVF library linked by everything using it.
+    -DFT_DISABLE_HVF=ON)
 
 ExternalProject_Add(
     Freetype
