@@ -26,7 +26,11 @@ set(PNG_ARGS
     -DPNG_ARM_NEON=off
     -DSKIP_INSTALL_EXECUTABLES=ON
     -DSKIP_INSTALL_PROGRAMS=ON
-    -DSKIP_INSTALL_FILES=ON)
+    -DSKIP_INSTALL_FILES=ON
+    # Built with the install rpath already: libpng installs its shared
+    # library twice (its own export and the PNG package), and rewriting the
+    # rpath a second time printed install_name_tool errors.
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)
 
 ExternalProject_Add(
     PNG
