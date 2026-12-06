@@ -1,7 +1,7 @@
 include(ExternalProject)
 
 set(PNG_GIT_REPOSITORY "https://github.com/glennrp/libpng.git")
-set(PNG_GIT_TAG "v1.6.43")
+set(PNG_GIT_TAG "v1.6.59")
 
 set(PNG_DEPS)
 if(ftk_ZLIB)
