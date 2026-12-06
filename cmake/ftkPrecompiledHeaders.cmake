@@ -84,6 +84,22 @@ function(ftk_precompile_headers DIRECTORY)
                 continue()
             endif()
             target_precompile_headers(${target} PRIVATE ${headers})
+            # Objective-C and Objective-C++ sources are compiled as C or C++
+            # in a project that has not enabled those languages, and the
+            # compiler refuses a C++ precompiled header for them.
+            get_target_property(sourceDir ${target} SOURCE_DIR)
+            get_target_property(sources ${target} SOURCES)
+            foreach(source ${sources})
+                if(source MATCHES "\\.(m|mm)$" AND NOT source MATCHES "\\$<")
+                    if(NOT IS_ABSOLUTE "${source}")
+                        set(source "${sourceDir}/${source}")
+                    endif()
+                    set_property(
+                        SOURCE ${source}
+                        TARGET_DIRECTORY ${target}
+                        PROPERTY SKIP_PRECOMPILE_HEADERS ON)
+                endif()
+            endforeach()
         endforeach()
     endwhile()
 endfunction()
