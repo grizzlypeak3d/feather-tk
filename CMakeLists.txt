@@ -254,6 +254,7 @@ endif()
 
 include(cmake/ftkEmbedText.cmake)
 include(cmake/ftkIconResources.cmake)
+include(cmake/ftkPrecompiledHeaders.cmake)
 
 add_subdirectory(bin/ftk-resource)
 add_subdirectory(lib/ftk)
@@ -264,6 +265,7 @@ if(ftk_EXAMPLES)
     add_subdirectory(examples)
 endif()
 add_subdirectory(etc/Legal)
+ftk_precompile_headers(${PROJECT_SOURCE_DIR})
 
 include(CMakePackageConfigHelpers)
 set(INCLUDE_INSTALL_DIR include)
@@ -277,6 +279,7 @@ install(
         ${CMAKE_CURRENT_BINARY_DIR}/ftkConfig.cmake
         cmake/ftkEmbedText.cmake
         cmake/ftkIconResources.cmake
+        cmake/ftkPrecompiledHeaders.cmake
         cmake/ftkIconResources.h.in
         cmake/ftkIconResources.cpp.in
     DESTINATION lib/cmake/ftk
