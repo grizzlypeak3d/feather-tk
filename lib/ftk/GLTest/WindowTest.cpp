@@ -57,7 +57,6 @@ namespace ftk
                 window->setFloatOnTop(true);
                 window->setFloatOnTop(false);
                 window->makeCurrent();
-                window->swap();
                 window->clearCurrent();
             }
             {
