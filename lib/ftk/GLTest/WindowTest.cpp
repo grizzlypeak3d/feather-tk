@@ -57,6 +57,10 @@ namespace ftk
                 window->setFloatOnTop(true);
                 window->setFloatOnTop(false);
                 window->makeCurrent();
+                // Without waiting for the display: on macOS the swap waits
+                // for a refresh, and a window made while the display sleeps
+                // waited for ever, after the display woke too.
+                window->setSwapWait(false);
                 window->swap();
                 window->clearCurrent();
             }
