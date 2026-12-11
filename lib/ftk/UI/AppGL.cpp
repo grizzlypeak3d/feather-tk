@@ -51,6 +51,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -171,6 +172,13 @@ namespace ftk
         std::weak_ptr<IWindow> pacedWindow;
         App::FrameTimeSource frameTimeSource;
         std::optional<std::chrono::steady_clock::time_point> lastFrameTime;
+
+        //! Each window choosing its own frame (FTK_FRAME_PER_WINDOW, a
+        //! spike): the loop goes round after each refresh of each display
+        //! with a window on it, rather than waiting on one window's
+        //! present. Whether it is, and when the next refresh is.
+        bool vblankLoop = false;
+        std::optional<std::chrono::steady_clock::time_point> vblankWake;
 
         struct CmdLine
         {
@@ -955,7 +963,39 @@ namespace ftk
         std::optional<std::chrono::steady_clock::time_point> frameTime;
         double framePeriod = 0.0;
         const bool paced = p.isPaced() && _context->isBusy();
-        const auto pacedWindow = paced ? _pacedWindow() : nullptr;
+        auto pacedWindow = paced ? _pacedWindow() : nullptr;
+
+        // Each window choosing its own frame: 1, with two or more windows
+        // on screen; 2, with one as well. No window is waited on: each
+        // presents once a refresh of its own display, after it, the frame
+        // for the next, and the loop sleeps until the next refresh of any
+        // of them (see run()). The paced window is the one the playback
+        // clock follows.
+        static const int perWindow = []
+            {
+                const char* env = std::getenv("FTK_FRAME_PER_WINDOW");
+                return env ? std::atoi(env) : 0;
+            }();
+        std::vector<std::shared_ptr<Window> > shown;
+        std::shared_ptr<Window> reference;
+        if (perWindow > 0 && pacedWindow)
+        {
+            for (const auto& window : p.windows)
+            {
+                auto w = std::dynamic_pointer_cast<Window>(window);
+                if (w && w->isVisible(false) && !w->isOffscreen())
+                {
+                    shown.push_back(w);
+                }
+            }
+        }
+        p.vblankLoop = shown.size() > 1 || (perWindow > 1 && !shown.empty());
+        p.vblankWake.reset();
+        if (p.vblankLoop)
+        {
+            reference = pacedWindow;
+            pacedWindow.reset();
+        }
         for (const auto& window : p.windows)
         {
             if (auto w = std::dynamic_pointer_cast<Window>(window))
@@ -1003,6 +1043,75 @@ namespace ftk
                     const auto period = *pacedWindow->_nearestRefresh(*ahead, 1.0) - *ahead;
                     const auto step = *pacedWindow->_nearestRefresh(*p.lastFrameTime, 1.0);
                     frameTime = std::clamp(step, *ahead - period, *latest);
+                }
+            }
+        }
+        for (const auto& window : p.windows)
+        {
+            if (auto w = std::dynamic_pointer_cast<Window>(window))
+            {
+                if (!p.vblankLoop ||
+                    std::find(shown.begin(), shown.end(), w) == shown.end())
+                {
+                    w->_setFrameTime(std::nullopt);
+                    w->_setPresentHeld(false);
+                    w->_setPresentLabel(std::nullopt);
+                }
+            }
+        }
+        if (p.vblankLoop)
+        {
+            static const double margin = []
+                {
+                    const char* env = std::getenv("FTK_PRESENT_MARGIN_MS");
+                    return (env ? std::atof(env) : 3.0) / 1000.0;
+                }();
+            const auto seconds = [](double value)
+                {
+                    return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(value));
+                };
+            const auto now = std::chrono::steady_clock::now();
+            for (const auto& w : shown)
+            {
+                w->_watchRefreshes();
+                const double period = w->_displayPeriod();
+                const auto next = w->_nearestRefresh(now, 0.5);
+                if (!next)
+                {
+                    w->_setFrameTime(std::nullopt);
+                    w->_setPresentHeld(false);
+                    w->_setPresentLabel(std::nullopt);
+                    continue;
+                }
+                // A present now is shown at the display's next refresh,
+                // and one a refresh: held once this refresh has its
+                // present, and when the refresh is too near to be sure of.
+                const bool tooClose = *next - now < seconds(margin);
+                const auto& last = w->_presentedLabel();
+                const bool done = last && *next - *last < seconds(period / 2.0);
+                const bool held = tooClose || done;
+                // Every refresh, drawn or not: a present after a refresh
+                // without one reached the screen a refresh sooner than one
+                // after another (the M1 Max, Metal), which at 25 fps on 50
+                // Hz showed frames for one refresh and three.
+                w->_setPresentEveryRefresh(true);
+                w->_setPresentHeld(held);
+                w->_setPresentLabel(held ? std::nullopt : next);
+                if (w == reference)
+                {
+                    frameTime = (tooClose && p.lastFrameTime) ? p.lastFrameTime : next;
+                    framePeriod = period;
+                    w->_setFrameTime(std::nullopt);
+                }
+                else if (!held)
+                {
+                    w->_setFrameTime(next);
+                }
+                const auto wake = *next + std::chrono::milliseconds(1);
+                if (!p.vblankWake || wake < *p.vblankWake)
+                {
+                    p.vblankWake = wake;
                 }
             }
         }
@@ -1623,7 +1732,24 @@ namespace ftk
             {
                 pacedWindow = _pacedWindow();
             }
-            if (pacedWindow)
+            if (p.vblankLoop)
+            {
+                // Until just after the next refresh of any of the
+                // displays; at once when it has gone by.
+                if (p.vblankWake)
+                {
+                    if (*p.vblankWake > t1)
+                    {
+                        ftk::sleep(std::chrono::duration_cast<std::chrono::microseconds>(
+                            *p.vblankWake - t1));
+                    }
+                }
+                else
+                {
+                    sleep(timeout, t0, t1);
+                }
+            }
+            else if (pacedWindow)
             {
                 // The present waited for the display, and the next
                 // iteration is the next refresh's: no sleep. An iteration

@@ -78,6 +78,15 @@ namespace ftk
         bool presentEveryRefresh = false;
         std::unique_ptr<VBlankWatcher> vblank;
 
+        //! Each window choosing its own frame; see App::tick().
+        std::optional<std::chrono::steady_clock::time_point> frameTime;
+        bool presentHeld = false;
+        //! The refresh a present this iteration is for, and the one the
+        //! last present was for.
+        std::optional<std::chrono::steady_clock::time_point> presentLabel;
+        std::optional<std::chrono::steady_clock::time_point> presentedLabel;
+        std::unique_ptr<VBlankWatcher> displayWatcher;
+
         //! For FTK_LOG_PRESENTS, which logs each window on its own.
         std::chrono::steady_clock::time_point glDrawStart;
         std::chrono::steady_clock::time_point glSwapStart;
@@ -760,6 +769,12 @@ namespace ftk
     {
         IWindow::_update(fontSystem, iconSystem, style);
         FTK_P();
+        if (p.presentHeld)
+        {
+            // Not this iteration: what changed is drawn when the window's
+            // own refresh comes up.
+            return;
+        }
 #if defined(FTK_GPU)
         if (p.gpu)
         {
@@ -1237,7 +1252,18 @@ namespace ftk
     void Window::_presented()
     {
         FTK_P();
-        auto& c = p.refreshClock;
+        if (p.presentLabel)
+        {
+            // The refresh this present is for. One that comes too late for
+            // it is shown at the refresh after, whose place it takes.
+            p.presentedLabel = *p.presentLabel;
+            if (std::chrono::steady_clock::now() > *p.presentLabel)
+            {
+                p.presentedLabel = *p.presentLabel +
+                    std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                        std::chrono::duration<double>(p.refreshClock.period));
+            }
+        }
         const auto now = std::chrono::steady_clock::now();
         static const bool logPresents = std::getenv("FTK_LOG_PRESENTS") != nullptr;
         if (logPresents)
@@ -1279,6 +1305,44 @@ namespace ftk
 #else // FTK_GPU
         const bool vblankPrimary = getVBlankPrimary();
 #endif // FTK_GPU
+        _updatePeriod(vblankPrimary);
+        if (p.displayWatcher && p.displayWatcher->isActive())
+        {
+            // The estimate is kept from the display's blanks (see
+            // _watchRefreshes()); a present that did not wait marks none.
+            return;
+        }
+        // What the estimate is made from: the monitor's vertical blanks
+        // where the system gives them (a watcher is started the first time
+        // the window is paced; see VBlankWatcher), and otherwise when the
+        // presents returned. On Windows a present can return at once, the
+        // driver queueing it, and the earliest returns were nowhere near
+        // the refreshes: the Dell's A4000 played worse paced at 60 fps.
+#if !defined(__APPLE__)
+        if (p.presentEveryRefresh && !p.vblank && !isOffscreen())
+        {
+            p.vblank = std::make_unique<VBlankWatcher>(
+                p.window->getSDLWindow(),
+                vblankPrimary);
+        }
+#endif // __APPLE__
+        std::vector<std::chrono::steady_clock::time_point> marks;
+        if (p.vblank && p.vblank->isActive())
+        {
+            marks = p.vblank->take();
+        }
+        else
+        {
+            marks.push_back(now);
+        }
+        _foldRefreshes(marks);
+    }
+
+    void Window::_updatePeriod(bool vblankPrimary)
+    {
+        FTK_P();
+        auto& c = p.refreshClock;
+        const auto now = std::chrono::steady_clock::now();
         // The period from the display the window is on, asked again now and
         // then: the window can be moved to another.
         if (!c.valid || now - c.periodTime > std::chrono::seconds(1))
@@ -1305,27 +1369,12 @@ namespace ftk
             }
 #endif // FTK_SDL3
         }
-        // What the estimate is made from: the monitor's vertical blanks
-        // where the system gives them (a watcher is started the first time
-        // the window is paced; see VBlankWatcher), and otherwise when the
-        // presents returned. On Windows a present can return at once, the
-        // driver queueing it, and the earliest returns were nowhere near
-        // the refreshes: the Dell's A4000 played worse paced at 60 fps.
-        if (p.presentEveryRefresh && !p.vblank && !isOffscreen())
-        {
-            p.vblank = std::make_unique<VBlankWatcher>(
-                p.window->getSDLWindow(),
-                vblankPrimary);
-        }
-        std::vector<std::chrono::steady_clock::time_point> marks;
-        if (p.vblank && p.vblank->isActive())
-        {
-            marks = p.vblank->take();
-        }
-        else
-        {
-            marks.push_back(now);
-        }
+    }
+
+    void Window::_foldRefreshes(const std::vector<std::chrono::steady_clock::time_point>& marks)
+    {
+        FTK_P();
+        auto& c = p.refreshClock;
         for (const auto& mark : marks)
         {
             if (!c.valid)
@@ -1349,6 +1398,57 @@ namespace ftk
             const double move = r < 0.0 ? r : r * 0.02;
             c.phase += std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                 std::chrono::duration<double>(k * c.period + move));
+        }
+    }
+
+    const std::optional<std::chrono::steady_clock::time_point>& Window::getFrameTime() const
+    {
+        return _p->frameTime;
+    }
+
+    void Window::_setFrameTime(const std::optional<std::chrono::steady_clock::time_point>& value)
+    {
+        _p->frameTime = value;
+    }
+
+    void Window::_setPresentHeld(bool value)
+    {
+        _p->presentHeld = value;
+    }
+
+    void Window::_setPresentLabel(const std::optional<std::chrono::steady_clock::time_point>& value)
+    {
+        _p->presentLabel = value;
+    }
+
+    const std::optional<std::chrono::steady_clock::time_point>& Window::_presentedLabel() const
+    {
+        return _p->presentedLabel;
+    }
+
+    double Window::_displayPeriod()
+    {
+        _updatePeriod(false);
+        return _p->refreshClock.period;
+    }
+
+    void Window::_watchRefreshes()
+    {
+        FTK_P();
+        if (isOffscreen())
+        {
+            return;
+        }
+        if (!p.displayWatcher)
+        {
+            p.displayWatcher = std::make_unique<VBlankWatcher>(
+                p.window->getSDLWindow(),
+                false);
+        }
+        _updatePeriod(false);
+        if (p.displayWatcher->isActive())
+        {
+            _foldRefreshes(p.displayWatcher->take());
         }
     }
 

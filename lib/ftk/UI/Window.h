@@ -77,6 +77,13 @@ namespace ftk
         FTK_UI_API Size2I getSizeHint() const override;
         FTK_UI_API void setGeometry(const Box2I&) override;
 
+        //! The time of the refresh this window's frame being made is for,
+        //! where it is not the one the context gives
+        //! (Context::getFrameTime()): with each window choosing its own
+        //! frame (FTK_FRAME_PER_WINDOW), a window on another display than
+        //! the one the playback clock follows. Nothing otherwise.
+        FTK_UI_API const std::optional<std::chrono::steady_clock::time_point>& getFrameTime() const;
+
     protected:
         FTK_UI_API Box2I _getSafeArea(const Box2I&) const override;
 
@@ -125,6 +132,26 @@ namespace ftk
         std::optional<std::chrono::steady_clock::time_point> _nearestRefresh(
             const std::chrono::steady_clock::time_point&,
             double periods) const;
+
+        //! Each window choosing its own frame (see App::tick()): this
+        //! one's frame time, whether it is held from presenting this
+        //! iteration, the refresh a present this iteration is for, and the
+        //! one the last present was for.
+        void _setFrameTime(const std::optional<std::chrono::steady_clock::time_point>&);
+        void _setPresentHeld(bool);
+        void _setPresentLabel(const std::optional<std::chrono::steady_clock::time_point>&);
+        const std::optional<std::chrono::steady_clock::time_point>& _presentedLabel() const;
+
+        //! The period of the display the window is on, in seconds.
+        double _displayPeriod();
+
+        //! Keep the refresh estimate from the display's vertical blanks
+        //! rather than the window's presents, for a window that does not
+        //! wait for its display.
+        void _watchRefreshes();
+
+        void _updatePeriod(bool vblankPrimary);
+        void _foldRefreshes(const std::vector<std::chrono::steady_clock::time_point>&);
 
         friend class App;
 
