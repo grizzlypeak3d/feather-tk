@@ -110,6 +110,9 @@ namespace ftk
         p->thread = std::thread(
             [p]
             {
+                // It waits and notes the time, and the loop wakes on its
+                // signal: late to run, both are late.
+                SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
                 IDXGIFactory1* factory = nullptr;
                 if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory))))
                     return;
