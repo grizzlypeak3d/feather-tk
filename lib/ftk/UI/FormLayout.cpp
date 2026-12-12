@@ -287,6 +287,22 @@ namespace ftk
             // them.
             p.layout->setColumnMinWidth(0, p.group->_getLabelWidth(event));
         }
+        // A label beside something of more than a line, a paragraph or a
+        // list, sits at its top, beside its first line: centered, it was
+        // beside the middle of the paragraph. Beside a control of one line
+        // it is centered on it.
+        for (const auto& i : p.widgets)
+        {
+            if (i.first && i.second)
+            {
+                const int labelH = i.first->getSizeHint().h;
+                const int widgetH = i.second->getSizeHint().h;
+                i.first->setVAlign(
+                    labelH > 0 && widgetH >= labelH * 2 ?
+                    VAlign::Top :
+                    VAlign::Center);
+            }
+        }
     }
 
     int FormLayout::_getLabelWidth(const SizeHintEvent& event)
