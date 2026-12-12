@@ -86,6 +86,7 @@ namespace ftk
         std::optional<std::chrono::steady_clock::time_point> presentLabel;
         std::optional<std::chrono::steady_clock::time_point> presentedLabel;
         std::unique_ptr<VBlankWatcher> displayWatcher;
+        bool refreshesWatched = false;
 
         //! For FTK_LOG_PRESENTS, which logs each window on its own.
         std::chrono::steady_clock::time_point glDrawStart;
@@ -1306,10 +1307,11 @@ namespace ftk
         const bool vblankPrimary = getVBlankPrimary();
 #endif // FTK_GPU
         _updatePeriod(vblankPrimary);
-        if (p.displayWatcher && p.displayWatcher->isActive())
+        if (p.refreshesWatched)
         {
             // The estimate is kept from the display's blanks (see
-            // _watchRefreshes()); a present that did not wait marks none.
+            // _foldWatchedRefreshes()); a present that did not wait marks
+            // none.
             return;
         }
         // What the estimate is made from: the monitor's vertical blanks
@@ -1432,12 +1434,12 @@ namespace ftk
         return _p->refreshClock.period;
     }
 
-    void Window::_watchRefreshes()
+    bool Window::_watchRefreshes()
     {
         FTK_P();
         if (isOffscreen())
         {
-            return;
+            return false;
         }
         if (!p.displayWatcher)
         {
@@ -1445,8 +1447,34 @@ namespace ftk
                 p.window->getSDLWindow(),
                 false);
         }
+        return p.displayWatcher->isActive();
+    }
+
+    bool Window::_presentsWithoutWaiting() const
+    {
+#if defined(FTK_GPU)
+        if (_p->gpu)
+        {
+            return true;
+        }
+#endif // FTK_GPU
+#if defined(_WIN32)
+        return true;
+#else // _WIN32
+        return false;
+#endif // _WIN32
+    }
+
+    void Window::_setRefreshesWatched(bool value)
+    {
+        _p->refreshesWatched = value;
+    }
+
+    void Window::_foldWatchedRefreshes()
+    {
+        FTK_P();
         _updatePeriod(false);
-        if (p.displayWatcher->isActive())
+        if (p.displayWatcher && p.displayWatcher->isActive())
         {
             _foldRefreshes(p.displayWatcher->take());
         }

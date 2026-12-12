@@ -145,10 +145,22 @@ namespace ftk
         //! The period of the display the window is on, in seconds.
         double _displayPeriod();
 
-        //! Keep the refresh estimate from the display's vertical blanks
-        //! rather than the window's presents, for a window that does not
-        //! wait for its display.
-        void _watchRefreshes();
+        //! Watch the vertical blanks of the display the window is on,
+        //! where the system gives them. Returns whether they are coming
+        //! in.
+        bool _watchRefreshes();
+
+        //! Whether a present made after a refresh returns without waiting
+        //! for the next: the GPU renderer's, and on Windows OpenGL's, which
+        //! is queued. OpenGL's synced swap waits on macOS.
+        bool _presentsWithoutWaiting() const;
+
+        //! Set whether the refresh estimate is kept from the display's
+        //! vertical blanks (_foldWatchedRefreshes()) rather than from when
+        //! the window's presents return, for a window that is not waited
+        //! on.
+        void _setRefreshesWatched(bool);
+        void _foldWatchedRefreshes();
 
         void _updatePeriod(bool vblankPrimary);
         void _foldRefreshes(const std::vector<std::chrono::steady_clock::time_point>&);

@@ -173,10 +173,10 @@ namespace ftk
         App::FrameTimeSource frameTimeSource;
         std::optional<std::chrono::steady_clock::time_point> lastFrameTime;
 
-        //! Each window choosing its own frame (FTK_FRAME_PER_WINDOW, a
-        //! spike): the loop goes round after each refresh of each display
-        //! with a window on it, rather than waiting on one window's
-        //! present. Whether it is, and when the next refresh is.
+        //! Each window choosing its own frame: the loop goes round after
+        //! each refresh of each display with a window on it, rather than
+        //! waiting on one window's present (see tick()). Whether it is,
+        //! and when the next refresh is.
         bool vblankLoop = false;
         std::optional<std::chrono::steady_clock::time_point> vblankWake;
 
@@ -965,16 +965,22 @@ namespace ftk
         const bool paced = p.isPaced() && _context->isBusy();
         auto pacedWindow = paced ? _pacedWindow() : nullptr;
 
-        // Each window choosing its own frame: 1, with two or more windows
-        // on screen; 2, with one as well. No window is waited on: each
-        // presents once a refresh of its own display, after it, the frame
-        // for the next, and the loop sleeps until the next refresh of any
-        // of them (see run()). The paced window is the one the playback
-        // clock follows.
+        // With two or more windows on screen, each chooses its own frame:
+        // the frames chosen for one display's refreshes do not suit
+        // another's at another rate (a 60 Hz window beside a 50 Hz one had
+        // 500 to 1200 hitches a minute), and a loop that goes round once a
+        // refresh of one display cannot show another every frame. No window
+        // is waited on: each presents once a refresh of its own display,
+        // after it, the frame for the next, and the loop sleeps until the
+        // next refresh of any of them (see run()). The paced window is the
+        // one the playback clock follows. Where it can be done: every
+        // window's display has its vertical blanks watched, and a present
+        // made after one does not wait. FTK_FRAME_PER_WINDOW=0 turns it
+        // off, and 2 does it with one window as well.
         static const int perWindow = []
             {
                 const char* env = std::getenv("FTK_FRAME_PER_WINDOW");
-                return env ? std::atoi(env) : 0;
+                return env ? std::atoi(env) : 1;
             }();
         std::vector<std::shared_ptr<Window> > shown;
         std::shared_ptr<Window> reference;
@@ -989,7 +995,14 @@ namespace ftk
                 }
             }
         }
-        p.vblankLoop = shown.size() > 1 || (perWindow > 1 && !shown.empty());
+        p.vblankLoop = shown.size() >= (perWindow > 1 ? 1 : 2);
+        for (const auto& w : shown)
+        {
+            // Every window's watcher is started, so they are all running
+            // when the last of them is.
+            const bool watched = w->_watchRefreshes();
+            p.vblankLoop &= watched && w->_presentsWithoutWaiting();
+        }
         p.vblankWake.reset();
         if (p.vblankLoop)
         {
@@ -1050,8 +1063,11 @@ namespace ftk
         {
             if (auto w = std::dynamic_pointer_cast<Window>(window))
             {
-                if (!p.vblankLoop ||
-                    std::find(shown.begin(), shown.end(), w) == shown.end())
+                const bool own =
+                    p.vblankLoop &&
+                    std::find(shown.begin(), shown.end(), w) != shown.end();
+                w->_setRefreshesWatched(own);
+                if (!own)
                 {
                     w->_setFrameTime(std::nullopt);
                     w->_setPresentHeld(false);
@@ -1061,11 +1077,10 @@ namespace ftk
         }
         if (p.vblankLoop)
         {
-            static const double margin = []
-                {
-                    const char* env = std::getenv("FTK_PRESENT_MARGIN_MS");
-                    return (env ? std::atof(env) : 3.0) / 1000.0;
-                }();
+            // How near its next refresh a window is held back from
+            // presenting. Not a setting: one, three and six milliseconds
+            // measured the same on the Dell's A4000.
+            const double margin = 0.003;
             const auto seconds = [](double value)
                 {
                     return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -1074,7 +1089,7 @@ namespace ftk
             const auto now = std::chrono::steady_clock::now();
             for (const auto& w : shown)
             {
-                w->_watchRefreshes();
+                w->_foldWatchedRefreshes();
                 const double period = w->_displayPeriod();
                 const auto next = w->_nearestRefresh(now, 0.5);
                 if (!next)
