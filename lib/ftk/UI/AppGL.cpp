@@ -1081,6 +1081,28 @@ namespace ftk
             // presenting. Not a setting: one, three and six milliseconds
             // measured the same on the Dell's A4000.
             const double margin = 0.003;
+            // The refresh a window's frame is chosen for, counted in
+            // refreshes from the one its present is shown at, so that the
+            // picture and the sound reach the display together. On macOS
+            // the refresh before: over HDMI from the M1 Max (Metal) the
+            // sound was then -3 to +1 ms from the picture, and 15 to 25 ms
+            // after it with the frame chosen for the refresh itself. One
+            // window paced by its presents has the same: its frame is on
+            // screen a refresh after the one it is chosen for (+5 to +8
+            // ms). Elsewhere not measured yet; FTK_FRAME_LEAD is for
+            // measuring it.
+            static const double lead = []
+                {
+                    if (const char* env = std::getenv("FTK_FRAME_LEAD"))
+                    {
+                        return std::atof(env);
+                    }
+#if defined(__APPLE__)
+                    return -1.0;
+#else // __APPLE__
+                    return 0.0;
+#endif // __APPLE__
+                }();
             const auto seconds = [](double value)
                 {
                     return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -1113,15 +1135,16 @@ namespace ftk
                 w->_setPresentEveryRefresh(true);
                 w->_setPresentHeld(held);
                 w->_setPresentLabel(held ? std::nullopt : next);
+                const auto chosen = *next + seconds(lead * period);
                 if (w == reference)
                 {
-                    frameTime = (tooClose && p.lastFrameTime) ? p.lastFrameTime : next;
+                    frameTime = (tooClose && p.lastFrameTime) ? *p.lastFrameTime : chosen;
                     framePeriod = period;
                     w->_setFrameTime(std::nullopt);
                 }
                 else if (!held)
                 {
-                    w->_setFrameTime(next);
+                    w->_setFrameTime(chosen);
                 }
                 const auto wake = *next + std::chrono::milliseconds(1);
                 if (!p.vblankWake || wake < *p.vblankWake)
