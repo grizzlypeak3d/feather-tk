@@ -15,6 +15,8 @@
 #include <dxgi.h>
 
 #include <atomic>
+#include <condition_variable>
+#include <cstdint>
 #include <cstdlib>
 #include <mutex>
 #include <string>
@@ -50,6 +52,26 @@ namespace ftk
             }
             return out;
         }
+    }
+
+    namespace
+    {
+        //! The blanks the watchers have seen, for waitVBlank().
+        std::mutex signalMutex;
+        std::condition_variable signalCV;
+        uint64_t signalCount = 0;
+        uint64_t signalSeen = 0;
+    }
+
+    bool waitVBlank(const std::chrono::steady_clock::time_point& until)
+    {
+        std::unique_lock<std::mutex> lock(signalMutex);
+        const bool out = signalCV.wait_until(
+            lock,
+            until,
+            [] { return signalCount != signalSeen; });
+        signalSeen = signalCount;
+        return out;
     }
 
     bool getVBlankPrimary()
@@ -115,15 +137,22 @@ namespace ftk
                         continue;
                     }
                     const auto now = std::chrono::steady_clock::now();
-                    std::lock_guard<std::mutex> lock(p->mutex);
-                    p->vblanks.push_back(now);
-                    // Kept short: taken once a refresh while playback is
-                    // paced, and not otherwise.
-                    if (p->vblanks.size() > 8)
                     {
-                        p->vblanks.erase(p->vblanks.begin());
+                        std::lock_guard<std::mutex> lock(p->mutex);
+                        p->vblanks.push_back(now);
+                        // Kept short: taken once a refresh while playback
+                        // is paced, and not otherwise.
+                        if (p->vblanks.size() > 8)
+                        {
+                            p->vblanks.erase(p->vblanks.begin());
+                        }
+                        p->latest = now;
                     }
-                    p->latest = now;
+                    {
+                        std::lock_guard<std::mutex> lock(signalMutex);
+                        ++signalCount;
+                    }
+                    signalCV.notify_all();
                 }
                 if (output)
                 {

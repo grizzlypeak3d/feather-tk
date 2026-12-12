@@ -3,6 +3,8 @@
 
 #include <ftk/UI/VBlankPrivate.h>
 
+#include <ftk/Core/Time.h>
+
 namespace ftk
 {
     struct VBlankWatcher::Private
@@ -10,6 +12,16 @@ namespace ftk
 
     bool getVBlankPrimary()
     {
+        return false;
+    }
+
+    bool waitVBlank(const std::chrono::steady_clock::time_point& until)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (until > now)
+        {
+            sleep(std::chrono::duration_cast<std::chrono::microseconds>(until - now));
+        }
         return false;
     }
 

@@ -15,6 +15,7 @@
 #include <ftk/UI/ScrollWidget.h>
 #include <ftk/UI/TouchGesture.h>
 #include <ftk/UI/Util.h>
+#include <ftk/UI/VBlankPrivate.h>
 #include <ftk/UI/WidgetDump.h>
 #include <ftk/UI/Window.h>
 #if defined(__APPLE__) && TARGET_OS_IPHONE
@@ -1781,11 +1782,9 @@ namespace ftk
                 // displays; at once when it has gone by.
                 if (p.vblankWake)
                 {
-                    if (*p.vblankWake > t1)
-                    {
-                        ftk::sleep(std::chrono::duration_cast<std::chrono::microseconds>(
-                            *p.vblankWake - t1));
-                    }
+                    // On a watcher's blank where a timer would wake late
+                    // (see waitVBlank()), and otherwise at the time.
+                    waitVBlank(*p.vblankWake);
                 }
                 else
                 {
