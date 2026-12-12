@@ -31,10 +31,12 @@ namespace ftk
         std::shared_ptr<Menu> menu;
         bool keepLast = false;
         SizeRole marginRole = SizeRole::None;
+        SizeRole vMarginRole = SizeRole::None;
         SizeRole spacingRole = SizeRole::SpacingSmall;
         struct SizeData
         {
             int margin = 0;
+            int vMargin = 0;
             int spacing = 0;
         };
         SizeData size;
@@ -134,10 +136,16 @@ namespace ftk
 
     void ToolBarRow::setMarginRole(SizeRole value)
     {
+        setMarginRole(value, value);
+    }
+
+    void ToolBarRow::setMarginRole(SizeRole horizontal, SizeRole vertical)
+    {
         FTK_P();
-        if (value == p.marginRole)
+        if (horizontal == p.marginRole && vertical == p.vMarginRole)
             return;
-        p.marginRole = value;
+        p.marginRole = horizontal;
+        p.vMarginRole = vertical;
         setSizeUpdate();
         setDrawUpdate();
     }
@@ -182,7 +190,7 @@ namespace ftk
             out.h = std::max(out.h, hint.h);
         }
         out.w += p.size.margin * 2;
-        out.h += p.size.margin * 2;
+        out.h += p.size.vMargin * 2;
         return out;
     }
 
@@ -190,7 +198,12 @@ namespace ftk
     {
         IWidget::setGeometry(value);
         FTK_P();
-        const Box2I g = margin(value, -p.size.margin);
+        const Box2I g = margin(
+            value,
+            -p.size.margin,
+            -p.size.vMargin,
+            -p.size.margin,
+            -p.size.vMargin);
 
         // The tool bars that are shown, and how many of their buttons can
         // go. Worked out in full before anything is shown or hidden, so
@@ -326,6 +339,7 @@ namespace ftk
         IWidget::sizeHintEvent(event);
         FTK_P();
         p.size.margin = event.style->getSizeRole(p.marginRole, event.displayScale);
+        p.size.vMargin = event.style->getSizeRole(p.vMarginRole, event.displayScale);
         p.size.spacing = event.style->getSizeRole(p.spacingRole, event.displayScale);
     }
 
