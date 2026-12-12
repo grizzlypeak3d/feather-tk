@@ -64,6 +64,10 @@ namespace ftk
         //! Set the margin role.
         FTK_UI_API void setMarginRole(SizeRole);
 
+        //! Set the margin roles: at the ends of the row, and above and
+        //! below it.
+        FTK_UI_API void setMarginRole(SizeRole horizontal, SizeRole vertical);
+
         //! Get the spacing role.
         FTK_UI_API SizeRole getSpacingRole() const;
 
