@@ -995,7 +995,17 @@ namespace ftk
                 }
             }
         }
-        p.vblankLoop = shown.size() >= (perWindow > 1 ? 1 : 2);
+        // Another clock the frames are for, a video output device's: then
+        // one window chooses its own frame as well, since the device's
+        // ticks are not its display's refreshes, and no window is the
+        // clock's.
+        std::chrono::steady_clock::time_point sourceTime;
+        double sourcePeriod = 0.0;
+        const bool source =
+            p.frameTimeSource &&
+            _context->isBusy() &&
+            p.frameTimeSource(std::chrono::steady_clock::now(), sourceTime, sourcePeriod);
+        p.vblankLoop = shown.size() >= ((perWindow > 1 || source) ? 1 : 2);
         for (const auto& w : shown)
         {
             // Every window's watcher is started, so they are all running
@@ -1136,7 +1146,7 @@ namespace ftk
                 w->_setPresentHeld(held);
                 w->_setPresentLabel(held ? std::nullopt : next);
                 const auto chosen = *next + seconds(lead * period);
-                if (w == reference)
+                if (w == reference && !source)
                 {
                     frameTime = (tooClose && p.lastFrameTime) ? *p.lastFrameTime : chosen;
                     framePeriod = period;
@@ -1154,18 +1164,13 @@ namespace ftk
             }
         }
         p.lastFrameTime = frameTime;
-        if (p.frameTimeSource && _context->isBusy())
+        if (source)
         {
             // Another clock the frames are for: the window's steps above
             // are kept for its own presents, and the frames are chosen
             // for this one.
-            std::chrono::steady_clock::time_point sourceTime;
-            double sourcePeriod = 0.0;
-            if (p.frameTimeSource(std::chrono::steady_clock::now(), sourceTime, sourcePeriod))
-            {
-                frameTime = sourceTime;
-                framePeriod = sourcePeriod;
-            }
+            frameTime = sourceTime;
+            framePeriod = sourcePeriod;
         }
         _context->setFrameTime(frameTime, framePeriod);
         _context->tick();
