@@ -13,10 +13,15 @@
 
 #include <ftk/Core/Assert.h>
 #include <ftk/Core/Format.h>
+#include <ftk/UI/FrameLogPrivate.h>
+
 #include <ftk/Core/LogSystem.h>
 #include <ftk/Core/OS.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <vector>
 #include <array>
 #include <sstream>
 
@@ -686,6 +691,66 @@ namespace ftk
         return value;
     }
 
+    void FrameLog::clear()
+    {
+        ticks.clear();
+        draws.clear();
+        sizeBy.clear();
+        size = 0.0;
+        draw = 0.0;
+        end = 0.0;
+        acquire = 0.0;
+        submit = 0.0;
+    }
+
+    std::string FrameLog::top(const std::map<std::string, double>& value, size_t count)
+    {
+        std::vector<std::pair<double, std::string> > sorted;
+        for (const auto& i : value)
+        {
+            sorted.push_back({ i.second, i.first });
+        }
+        std::sort(sorted.begin(), sorted.end(), std::greater<>());
+        std::string out;
+        for (size_t i = 0; i < sorted.size() && i < count && sorted[i].first >= 0.1; ++i)
+        {
+            char buf[128];
+            snprintf(buf, sizeof(buf), "%s%s %.1f",
+                out.empty() ? "" : ", ",
+                sorted[i].second.c_str(),
+                sorted[i].first);
+            out += buf;
+        }
+        return out;
+    }
+
+    FrameLog& getFrameLog()
+    {
+        static FrameLog log;
+        return log;
+    }
+
+    namespace
+    {
+        // The widgets that asked for a layout. The walk stops at one that
+        // asked, as IWindow::_hasSizeUpdate() does.
+        void addSizeBy(const std::shared_ptr<IWidget>& widget, std::string& out)
+        {
+            if (widget->hasSizeUpdate())
+            {
+                const std::string& name = widget->getObjectName();
+                out += (out.empty() ? "" : ", ") + (name.empty() ? "(unnamed)" : name);
+            }
+            else if (widget->isVisible(false))
+            {
+                for (const auto& child : widget->getChildren())
+                {
+                    addSizeBy(child, out);
+                }
+            }
+        }
+    }
+
     void IWindow::_update(
         const std::shared_ptr<FontSystem>& fontSystem,
         const std::shared_ptr<IconSystem>& iconSystem,
@@ -725,6 +790,14 @@ namespace ftk
         const bool sizeUpdate = _hasSizeUpdate(shared_from_this());
         if (sizeUpdate)
         {
+            FrameLog& frameLog = getFrameLog();
+            const auto sizeStart = frameLog.enabled ?
+                std::chrono::steady_clock::now() :
+                std::chrono::steady_clock::time_point();
+            if (frameLog.enabled)
+            {
+                addSizeBy(shared_from_this(), frameLog.sizeBy);
+            }
             SizeHintEvent sizeHintEvent(
                 fontSystem,
                 iconSystem,
@@ -738,6 +811,10 @@ namespace ftk
                 shared_from_this(),
                 getGeometry(),
                 !isVisible(false));
+            if (frameLog.enabled)
+            {
+                frameLog.size += getFrameLogMs(sizeStart, std::chrono::steady_clock::now());
+            }
         }
     }
 
@@ -1559,7 +1636,19 @@ namespace ftk
             // is a thing to be caught rather than left to be discovered: a
             // widget that needs another drawing has to ask from tickEvent().
             widget->setDrawUpdate(false);
-            widget->drawEvent(drawRect, event);
+            FrameLog& frameLog = getFrameLog();
+            if (frameLog.enabled)
+            {
+                const auto start = std::chrono::steady_clock::now();
+                widget->drawEvent(drawRect, event);
+                const std::string& name = widget->getObjectName();
+                frameLog.draws[name.empty() ? "(unnamed)" : name] +=
+                    getFrameLogMs(start, std::chrono::steady_clock::now());
+            }
+            else
+            {
+                widget->drawEvent(drawRect, event);
+            }
             FTK_ASSERT(!widget->hasDrawUpdate());
             widget->setDrawUpdate(false);
             const Box2I childrenClipRect = intersect(

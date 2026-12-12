@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright Contributors to the feather-tk project.
 
+#include <ftk/UI/FrameLogPrivate.h>
 #include <ftk/UI/App.h>
 
 #if defined(__APPLE__)
@@ -975,7 +976,10 @@ namespace ftk
         // FTK_LOG_FRAME_PER_WINDOW: a line an iteration of the loop below,
         // for finding what comes before a present that misses its refresh.
         static const bool logLoop = std::getenv("FTK_LOG_FRAME_PER_WINDOW") != nullptr;
+        FrameLog& frameLog = getFrameLog();
+        frameLog.enabled = logLoop;
         std::string logLine;
+        std::string logCost;
         std::chrono::steady_clock::time_point tickStart;
         // When each window's display next refreshes, for the order they
         // are drawn in.
@@ -1154,7 +1158,7 @@ namespace ftk
             {
                 w->_foldWatchedRefreshes();
                 const double period = w->_displayPeriod();
-                const auto next = w->_nearestRefresh(now, 0.5);
+                auto next = w->_nearestRefresh(now, 0.5);
                 if (!next)
                 {
                     w->_setFrameTime(std::nullopt);
@@ -1221,7 +1225,15 @@ namespace ftk
             framePeriod = sourcePeriod;
         }
         _context->setFrameTime(frameTime, framePeriod);
+        const auto contextStart = std::chrono::steady_clock::now();
         _context->tick();
+        if (logLoop)
+        {
+            char buf[32];
+            snprintf(buf, sizeof(buf), " | context=%.1f",
+                getFrameLogMs(contextStart, std::chrono::steady_clock::now()));
+            logCost = buf;
+        }
         if (_context->isBusy())
         {
             p.active = true;
@@ -1272,12 +1284,14 @@ namespace ftk
         }
         for (const auto& window : windows)
         {
+            const auto tickEventStart = std::chrono::steady_clock::now();
             TickEvent tickEvent;
             _tickRecursive(
                 window,
                 window->isVisible(false),
                 window->isEnabled(false),
                 tickEvent);
+            const auto tickEventDone = std::chrono::steady_clock::now();
 
             if (window->isVisible(false))
             {
@@ -1286,6 +1300,45 @@ namespace ftk
                     p.active = true;
                 }
                 window->_update(p.fontSystem, p.iconSystem, p.style);
+            }
+
+            if (logLoop)
+            {
+                // Where the window's frame went: its widgets' ticks, the
+                // layout, drawing the widgets, the renderer's end,
+                // acquiring the swapchain and submitting, and the
+                // costliest widgets to tick and to draw.
+                std::string title;
+                if (auto w = std::dynamic_pointer_cast<Window>(window))
+                {
+                    title = w->getTitle();
+                }
+                char buf[160];
+                snprintf(buf, sizeof(buf),
+                    " | %.9s tick=%.1f size=%.1f draw=%.1f end=%.1f acquire=%.1f submit=%.1f",
+                    title.c_str(),
+                    getFrameLogMs(tickEventStart, tickEventDone),
+                    frameLog.size,
+                    frameLog.draw,
+                    frameLog.end,
+                    frameLog.acquire,
+                    frameLog.submit);
+                logCost += buf;
+                if (!frameLog.sizeBy.empty())
+                {
+                    logCost += " size by: " + frameLog.sizeBy;
+                }
+                const std::string ticks = FrameLog::top(frameLog.ticks, 3);
+                if (!ticks.empty())
+                {
+                    logCost += " ticks: " + ticks;
+                }
+                const std::string draws = FrameLog::top(frameLog.draws, 4);
+                if (!draws.empty())
+                {
+                    logCost += " draws: " + draws;
+                }
+                frameLog.clear();
             }
         }
 
@@ -1313,7 +1366,7 @@ namespace ftk
                 std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - tickStart).count());
             logLine += buf;
-            fprintf(stderr, "%s\n", logLine.c_str());
+            fprintf(stderr, "%s%s\n", logLine.c_str(), logCost.c_str());
         }
     }
 
@@ -3187,7 +3240,22 @@ namespace ftk
                 parentsEnabled,
                 event);
         }
-        widget->tickEvent(visible, enabled, event);
+        FrameLog& frameLog = getFrameLog();
+        if (frameLog.enabled)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            widget->tickEvent(visible, enabled, event);
+            const double ms = getFrameLogMs(start, std::chrono::steady_clock::now());
+            if (ms >= 0.05)
+            {
+                const std::string& name = widget->getObjectName();
+                frameLog.ticks[name.empty() ? "(unnamed)" : name] += ms;
+            }
+        }
+        else
+        {
+            widget->tickEvent(visible, enabled, event);
+        }
     }
 
     void App::_screenshotInit(const std::string& fileName)

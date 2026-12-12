@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright Contributors to the feather-tk project.
 
+#include <ftk/UI/FrameLogPrivate.h>
 #include <ftk/UI/Window.h>
 
 #include <ftk/UI/App.h>
@@ -1078,6 +1079,7 @@ namespace ftk
                 return;
             gpuRender->setTarget(p.gpuBuffer);
             const auto& render = p.render;
+            const auto drawStart = std::chrono::steady_clock::now();
             render->begin(bufferSize);
             const Box2I drawRect(V2I(), bufferSize);
             render->setClipRectEnabled(false);
@@ -1110,6 +1112,12 @@ namespace ftk
             endStart = std::chrono::steady_clock::now();
             render->end();
             endDone = std::chrono::steady_clock::now();
+            FrameLog& frameLog = getFrameLog();
+            if (frameLog.enabled)
+            {
+                frameLog.draw += getFrameLogMs(drawStart, endStart);
+                frameLog.end += getFrameLogMs(endStart, endDone);
+            }
         }
         auto acquireDone = endDone;
         auto submitDone = endDone;
@@ -1147,6 +1155,12 @@ namespace ftk
                 SDL_SubmitGPUCommandBuffer(cmd);
             }
             submitDone = std::chrono::steady_clock::now();
+            FrameLog& frameLog = getFrameLog();
+            if (frameLog.enabled)
+            {
+                frameLog.acquire += getFrameLogMs(endDone, acquireDone);
+                frameLog.submit += getFrameLogMs(acquireDone, submitDone);
+            }
         }
 
         if (timing)

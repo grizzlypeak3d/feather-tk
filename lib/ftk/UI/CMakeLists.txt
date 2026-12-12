@@ -128,6 +128,7 @@ set(PRIVATE_HEADERS
     MenuPrivate.h
     TabBarPrivate.h
     TextEditPrivate.h
+    FrameLogPrivate.h
     VBlankPrivate.h)
 
 set(SOURCE
