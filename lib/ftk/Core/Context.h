@@ -94,6 +94,7 @@ namespace ftk
         std::list<std::shared_ptr<IBaseSystem> > _systems;
         std::map<std::shared_ptr<IBaseSystem>, std::chrono::steady_clock::time_point> _systemTimes;
         std::optional<std::chrono::steady_clock::time_point> _frameTime;
+        std::optional<std::chrono::steady_clock::time_point> _tickFrameTime;
         double _framePeriod = 0.0;
     };
 }

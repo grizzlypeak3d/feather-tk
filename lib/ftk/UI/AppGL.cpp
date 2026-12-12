@@ -1166,6 +1166,19 @@ namespace ftk
                     w->_setPresentLabel(std::nullopt);
                     continue;
                 }
+                if ('S' == p.vblankWoke &&
+                    *next - now < std::chrono::milliseconds(1))
+                {
+                    // Woken by a display's refresh, with one reckoned to
+                    // be a moment away: it is the one that woke the loop,
+                    // and the frame is for the one after. The loop is
+                    // woken at once where it was not asleep (an iteration
+                    // that ran up to the refresh), sooner than the
+                    // refreshes are reckoned from its usual waking; held
+                    // as too close, the window had nothing new to show for
+                    // the next refresh (an A4000, two displays at 60 Hz).
+                    next = *next + seconds(period);
+                }
                 // A present now is shown at the display's next refresh,
                 // and one a refresh: held once this refresh has its
                 // present, and when the refresh is too near to be sure of.

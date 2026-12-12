@@ -106,11 +106,22 @@ namespace ftk
     void Context::tick()
     {
         const auto now = std::chrono::steady_clock::now();
+        // A new frame time is a new frame to choose, however soon after
+        // the last tick: the loop can go round twice within a millisecond
+        // (a pass just before a display's refresh that presents nothing,
+        // and the one after it), and a player not ticked in the second
+        // had no frame for that refresh. Only the systems that tick each
+        // frame as it is: one that ticks each second still does.
+        const bool frameTimeChanged = _frameTime && _frameTime != _tickFrameTime;
+        _tickFrameTime = _frameTime;
+        const auto framePeriod = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::duration<double>(_framePeriod));
         for (auto& i : _systemTimes)
         {
             const auto tickTime = i.first->getTickTime();
             if (tickTime > std::chrono::milliseconds(0) &&
-                (i.second + i.first->getTickTime()) <= now)
+                ((frameTimeChanged && tickTime <= framePeriod) ||
+                    (i.second + tickTime) <= now))
             {
                 i.first->tick();
                 i.second = now;
