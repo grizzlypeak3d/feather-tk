@@ -1262,7 +1262,13 @@ namespace ftk
         // took five milliseconds and now and then fourteen, and the
         // secondary window, drawn after it, missed 18 refreshes in 30 s.
         std::vector<std::shared_ptr<IWindow> > windows(p.windows.begin(), p.windows.end());
-        if (p.vblankLoop)
+        // FTK_FRAME_ORDER=0: in the order they were made, for comparing.
+        static const bool order = []
+            {
+                const char* env = std::getenv("FTK_FRAME_ORDER");
+                return !env || std::string(env) != "0";
+            }();
+        if (p.vblankLoop && order)
         {
             const auto time = [&](const std::shared_ptr<IWindow>& window)
                 {
