@@ -120,8 +120,20 @@ namespace ftk
             [this](const std::string& text)
             {
                 FTK_P();
-                p.size.init = true;
-                setSizeUpdate();
+                if (p.size.init)
+                {
+                    setSizeUpdate();
+                }
+                else
+                {
+                    // The size hint is the format's, not the text's: the
+                    // text is measured again here and nothing is laid
+                    // out. A time shown in one asked for a layout of the
+                    // whole window each frame of playback.
+                    p.size.textSize = p.fontSystem->getSize(text, p.size.fontInfo);
+                    p.size.glyphBoxes = p.fontSystem->getBoxes(text, p.size.fontInfo);
+                    p.draw.reset();
+                }
                 setDrawUpdate();
                 if (p.textChangedCallback)
                 {
