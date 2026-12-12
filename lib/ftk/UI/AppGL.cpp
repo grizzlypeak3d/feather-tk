@@ -54,6 +54,8 @@
 #include <array>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <vector>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -975,6 +977,9 @@ namespace ftk
         static const bool logLoop = std::getenv("FTK_LOG_FRAME_PER_WINDOW") != nullptr;
         std::string logLine;
         std::chrono::steady_clock::time_point tickStart;
+        // When each window's display next refreshes, for the order they
+        // are drawn in.
+        std::map<const IWindow*, std::chrono::steady_clock::time_point> nextRefresh;
 
         // With two or more windows on screen, each chooses its own frame:
         // the frames chosen for one display's refreshes do not suit
@@ -1187,6 +1192,7 @@ namespace ftk
                 {
                     p.vblankWake = wake;
                 }
+                nextRefresh[w.get()] = *next;
                 if (logLoop)
                 {
                     // The window, how long since its display's last
@@ -1221,7 +1227,50 @@ namespace ftk
             p.active = true;
         }
 
-        for (const auto& window : p.windows)
+        // The order the windows are drawn in. Each choosing its own frame,
+        // the one whose display refreshes first, and of two that refresh
+        // together the one the playback clock follows, the window the
+        // picture is shown to an audience in: what is drawn second waits
+        // for the first, and a long draw there makes it miss its refresh.
+        // Two displays on one GPU at 60 Hz refreshed together to a tenth of
+        // a millisecond (the Dell's A4000), the main window's draw there
+        // took five milliseconds and now and then fourteen, and the
+        // secondary window, drawn after it, missed 18 refreshes in 30 s.
+        std::vector<std::shared_ptr<IWindow> > windows(p.windows.begin(), p.windows.end());
+        if (p.vblankLoop)
+        {
+            const auto time = [&](const std::shared_ptr<IWindow>& window)
+                {
+                    // Windows with no refresh known come last.
+                    const auto i = nextRefresh.find(window.get());
+                    return i != nextRefresh.end() ?
+                        i->second :
+                        std::chrono::steady_clock::time_point::max();
+                };
+            std::stable_sort(
+                windows.begin(),
+                windows.end(),
+                [&](const std::shared_ptr<IWindow>& a, const std::shared_ptr<IWindow>& b)
+                {
+                    return time(a) < time(b);
+                });
+            const auto i = std::find_if(
+                windows.begin(),
+                windows.end(),
+                [&](const std::shared_ptr<IWindow>& window)
+                {
+                    return window == reference;
+                });
+            if (i != windows.end() &&
+                i != windows.begin() &&
+                nextRefresh.find(i->get()) != nextRefresh.end() &&
+                time(*i) - time(windows.front()) < std::chrono::milliseconds(2))
+            {
+                // Together, to within what the estimates are good for.
+                std::rotate(windows.begin(), i, i + 1);
+            }
+        }
+        for (const auto& window : windows)
         {
             TickEvent tickEvent;
             _tickRecursive(
