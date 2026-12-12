@@ -9,6 +9,7 @@
 
 #include <ftk/Core/RenderUtil.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <sstream>
 
@@ -45,6 +46,19 @@ namespace ftk
                 std::stringstream ss;
                 ss << value.size << " " << value.type;
                 return ss.str();
+            }
+
+            // Whether a frame copied by one renderer is drawn from by
+            // another: FTK_GPU_SHARE_COPIES=0 is each its own copy, for
+            // comparing.
+            bool shareCopies()
+            {
+                static const bool out = []
+                    {
+                        const char* env = std::getenv("FTK_GPU_SHARE_COPIES");
+                        return !env || std::string(env) != "0";
+                    }();
+                return out;
             }
 
             // What a pool or cache entry takes on the GPU: for a streaming
@@ -820,6 +834,16 @@ namespace ftk
                     p.handleTextures[handle] = { image, textures };
                 }
             }
+            else if (!imageOptions.cache &&
+                imageOptions.reuse &&
+                shareCopies() &&
+                !(textures = p.system->getSharedCopy(&p, image, imageOptions.imageFilters)).empty())
+            {
+                // Another renderer has copied this frame already, into
+                // textures of its own that are drawn with here: a second
+                // window showing the movie. See the shared copies in
+                // System.h.
+            }
             else if (!imageOptions.cache)
             {
                 // The first entry for this size not yet drawn with this
@@ -848,6 +872,15 @@ namespace ftk
                 {
                     _copyTextures(image, textures);
                     uploaded = image;
+                    // What the textures held is forgotten either way.
+                    if (imageOptions.reuse && shareCopies())
+                    {
+                        p.system->setSharedCopy(&p, image, imageOptions.imageFilters, textures);
+                    }
+                    else
+                    {
+                        p.system->setSharedCopy(&p, nullptr, imageOptions.imageFilters, textures);
+                    }
                 }
             }
             else if (!p.textureCache.get(image, textures))

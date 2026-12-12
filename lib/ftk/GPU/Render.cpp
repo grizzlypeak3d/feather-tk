@@ -618,6 +618,10 @@ namespace ftk
         Render::~Render()
         {
             FTK_P();
+            if (p.system)
+            {
+                p.system->removeSharedCopies(&p);
+            }
             if (p.device)
             {
                 p.discard();
@@ -994,6 +998,9 @@ namespace ftk
                     p.frameFenceIndex = (p.frameFenceIndex + 1) % 2;
                 }
                 p.cmd = nullptr;
+                // What this frame copied is in the queue ahead of anything
+                // another renderer draws with it from here on.
+                p.system->submittedSharedCopies(&p);
             }
 
             // The pool keeps what this frame drew with, however large, and

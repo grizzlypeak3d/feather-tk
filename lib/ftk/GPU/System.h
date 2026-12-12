@@ -6,7 +6,9 @@
 #include <ftk/GPU/Export.h>
 
 #include <ftk/Core/ISystem.h>
+#include <ftk/Core/RenderOptions.h>
 
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,6 +19,7 @@ struct SDL_GPUTexture;
 namespace ftk
 {
     class IRenderFactory;
+    class Image;
 
     //! Rendering with SDL's GPU API: Metal on macOS, Vulkan elsewhere.
     //!
@@ -24,6 +27,8 @@ namespace ftk
     //! and is what draws when an application asks for it; see README.md.
     namespace gpu
     {
+        class Texture;
+
         //! GPU system.
         class FTK_GPU_API_TYPE System : public ISystem
         {
@@ -63,6 +68,38 @@ namespace ftk
             FTK_GPU_API unsigned int addTexture(SDL_GPUTexture*);
             FTK_GPU_API void removeTexture(unsigned int);
             FTK_GPU_API SDL_GPUTexture* getTexture(unsigned int) const;
+
+            ///@}
+
+            //! \name Shared Copies
+            //! A video frame one renderer copied into its textures is
+            //! drawn from them by another that draws the same frame: two
+            //! windows showing a movie copy each frame once between them.
+            //! Among renderers used on one thread, one after another: the
+            //! textures are written again two frames on, by when what the
+            //! other drew with them has been submitted.
+            ///@{
+
+            //! Say which image a renderer's textures now hold. Not shared
+            //! until the renderer's frame is submitted.
+            FTK_GPU_API void setSharedCopy(
+                const void* renderer,
+                const std::shared_ptr<Image>&,
+                const ImageFilters&,
+                const std::vector<std::shared_ptr<Texture> >&);
+
+            //! A renderer's frame is submitted: its copies are shared.
+            FTK_GPU_API void submittedSharedCopies(const void* renderer);
+
+            //! Get another renderer's textures that hold the image; empty
+            //! when there are none.
+            FTK_GPU_API std::vector<std::shared_ptr<Texture> > getSharedCopy(
+                const void* renderer,
+                const std::shared_ptr<Image>&,
+                const ImageFilters&);
+
+            //! Forget a renderer's copies.
+            FTK_GPU_API void removeSharedCopies(const void* renderer);
 
             ///@}
 

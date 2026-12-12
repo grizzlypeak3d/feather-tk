@@ -11,6 +11,7 @@
 #include <ftk/Core/Context.h>
 #include <ftk/Core/DiagSystem.h>
 #include <ftk/Core/Format.h>
+#include <ftk/Core/Image.h>
 #include <ftk/Core/LogSystem.h>
 #include <ftk/Core/OS.h>
 #include <ftk/Core/String.h>
@@ -20,19 +21,39 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 namespace ftk
 {
     namespace gpu
     {
+        namespace
+        {
+            // A video frame in a renderer's textures; see the shared
+            // copies in System.h. The textures are the renderer's own,
+            // held weakly here: they hold the system.
+            struct SharedCopy
+            {
+                const void* renderer = nullptr;
+                std::thread::id thread;
+                std::weak_ptr<Image> image;
+                ImageFilters filters;
+                std::vector<std::weak_ptr<Texture> > textures;
+                bool submitted = false;
+            };
+        }
+
         struct System::Private
         {
             SDL_GPUDevice* device = nullptr;
             std::shared_ptr<IRenderFactory> renderFactory;
             std::map<unsigned int, SDL_GPUTexture*> textures;
             unsigned int textureID = 0;
+            std::mutex sharedCopiesMutex;
+            std::vector<SharedCopy> sharedCopies;
         };
 
         System::System(const std::shared_ptr<Context>& context) :
@@ -60,6 +81,99 @@ namespace ftk
             {
                 SDL_DestroyGPUDevice(p.device);
             }
+        }
+
+        void System::setSharedCopy(
+            const void* renderer,
+            const std::shared_ptr<Image>& image,
+            const ImageFilters& filters,
+            const std::vector<std::shared_ptr<Texture> >& textures)
+        {
+            FTK_P();
+            if (textures.empty())
+                return;
+            std::lock_guard<std::mutex> lock(p.sharedCopiesMutex);
+            // The textures hold one image at a time: what they held is
+            // forgotten, and with it whatever has gone since.
+            p.sharedCopies.erase(
+                std::remove_if(
+                    p.sharedCopies.begin(),
+                    p.sharedCopies.end(),
+                    [&](const SharedCopy& i)
+                    {
+                        const auto texture = i.textures.front().lock();
+                        return !texture || texture == textures.front() || i.image.expired();
+                    }),
+                p.sharedCopies.end());
+            SharedCopy copy;
+            copy.renderer = renderer;
+            copy.thread = std::this_thread::get_id();
+            copy.image = image;
+            copy.filters = filters;
+            copy.textures.assign(textures.begin(), textures.end());
+            p.sharedCopies.push_back(copy);
+        }
+
+        void System::submittedSharedCopies(const void* renderer)
+        {
+            FTK_P();
+            std::lock_guard<std::mutex> lock(p.sharedCopiesMutex);
+            for (auto& i : p.sharedCopies)
+            {
+                if (i.renderer == renderer)
+                {
+                    i.submitted = true;
+                }
+            }
+        }
+
+        std::vector<std::shared_ptr<Texture> > System::getSharedCopy(
+            const void* renderer,
+            const std::shared_ptr<Image>& image,
+            const ImageFilters& filters)
+        {
+            FTK_P();
+            std::vector<std::shared_ptr<Texture> > out;
+            std::lock_guard<std::mutex> lock(p.sharedCopiesMutex);
+            const auto thread = std::this_thread::get_id();
+            for (const auto& i : p.sharedCopies)
+            {
+                if (i.submitted &&
+                    i.renderer != renderer &&
+                    i.thread == thread &&
+                    i.filters == filters &&
+                    i.image.lock() == image)
+                {
+                    for (const auto& j : i.textures)
+                    {
+                        if (auto texture = j.lock())
+                        {
+                            out.push_back(texture);
+                        }
+                    }
+                    if (out.size() != i.textures.size())
+                    {
+                        out.clear();
+                    }
+                    break;
+                }
+            }
+            return out;
+        }
+
+        void System::removeSharedCopies(const void* renderer)
+        {
+            FTK_P();
+            std::lock_guard<std::mutex> lock(p.sharedCopiesMutex);
+            p.sharedCopies.erase(
+                std::remove_if(
+                    p.sharedCopies.begin(),
+                    p.sharedCopies.end(),
+                    [renderer](const SharedCopy& i)
+                    {
+                        return i.renderer == renderer;
+                    }),
+                p.sharedCopies.end());
         }
 
         std::shared_ptr<System> System::create(const std::shared_ptr<Context>& context)
