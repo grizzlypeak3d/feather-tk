@@ -85,6 +85,8 @@ namespace ftk
         //! last present was for.
         std::optional<std::chrono::steady_clock::time_point> presentLabel;
         std::optional<std::chrono::steady_clock::time_point> presentedLabel;
+        std::optional<std::chrono::steady_clock::time_point> presentedTime;
+        std::optional<std::chrono::steady_clock::time_point> presentedFor;
         std::unique_ptr<VBlankWatcher> displayWatcher;
         bool refreshesWatched = false;
 
@@ -1258,7 +1260,9 @@ namespace ftk
             // The refresh this present is for. One that comes too late for
             // it is shown at the refresh after, whose place it takes.
             p.presentedLabel = *p.presentLabel;
-            if (std::chrono::steady_clock::now() > *p.presentLabel)
+            p.presentedTime = std::chrono::steady_clock::now();
+            p.presentedFor = *p.presentLabel;
+            if (*p.presentedTime > *p.presentLabel)
             {
                 p.presentedLabel = *p.presentLabel +
                     std::chrono::duration_cast<std::chrono::steady_clock::duration>(
@@ -1426,6 +1430,16 @@ namespace ftk
     const std::optional<std::chrono::steady_clock::time_point>& Window::_presentedLabel() const
     {
         return _p->presentedLabel;
+    }
+
+    const std::optional<std::chrono::steady_clock::time_point>& Window::_presentedTime() const
+    {
+        return _p->presentedTime;
+    }
+
+    const std::optional<std::chrono::steady_clock::time_point>& Window::_presentedFor() const
+    {
+        return _p->presentedFor;
     }
 
     double Window::_displayPeriod()

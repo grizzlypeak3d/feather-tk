@@ -52,6 +52,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -180,6 +181,9 @@ namespace ftk
         //! and when the next refresh is.
         bool vblankLoop = false;
         std::optional<std::chrono::steady_clock::time_point> vblankWake;
+        //! How the loop last woke, for the log: on a watcher's blank, at
+        //! the time, or without waiting.
+        char vblankWoke = '-';
 
         struct CmdLine
         {
@@ -966,6 +970,12 @@ namespace ftk
         const bool paced = p.isPaced() && _context->isBusy();
         auto pacedWindow = paced ? _pacedWindow() : nullptr;
 
+        // FTK_LOG_FRAME_PER_WINDOW: a line an iteration of the loop below,
+        // for finding what comes before a present that misses its refresh.
+        static const bool logLoop = std::getenv("FTK_LOG_FRAME_PER_WINDOW") != nullptr;
+        std::string logLine;
+        std::chrono::steady_clock::time_point tickStart;
+
         // With two or more windows on screen, each chooses its own frame:
         // the frames chosen for one display's refreshes do not suit
         // another's at another rate (a 60 Hz window beside a 50 Hz one had
@@ -1089,9 +1099,14 @@ namespace ftk
         if (p.vblankLoop)
         {
             // How near its next refresh a window is held back from
-            // presenting. Not a setting: one, three and six milliseconds
-            // measured the same on the Dell's A4000.
-            const double margin = 0.003;
+            // presenting. One, three and six milliseconds measured the
+            // same with one window on the Dell's A4000;
+            // FTK_PRESENT_MARGIN_MS is for measuring with two.
+            static const double margin = []
+                {
+                    const char* env = std::getenv("FTK_PRESENT_MARGIN_MS");
+                    return (env ? std::atof(env) : 3.0) / 1000.0;
+                }();
             // The refresh a window's frame is chosen for, counted in
             // refreshes from the one its present is shown at, so that the
             // picture and the sound reach the display together. On macOS
@@ -1120,6 +1135,16 @@ namespace ftk
                         std::chrono::duration<double>(value));
                 };
             const auto now = std::chrono::steady_clock::now();
+            tickStart = now;
+            if (logLoop)
+            {
+                static const auto logStart = now;
+                char buf[64];
+                snprintf(buf, sizeof(buf), "fpw t=%.1f wake=%c",
+                    std::chrono::duration<double, std::milli>(now - logStart).count(),
+                    p.vblankWoke);
+                logLine = buf;
+            }
             for (const auto& w : shown)
             {
                 w->_foldWatchedRefreshes();
@@ -1162,6 +1187,22 @@ namespace ftk
                 {
                     p.vblankWake = wake;
                 }
+                if (logLoop)
+                {
+                    // The window, how long since its display's last
+                    // refresh and until its next, and what it does: too
+                    // close to the next, done for it already, or presents.
+                    const double toNext =
+                        std::chrono::duration<double, std::milli>(*next - now).count();
+                    char buf[96];
+                    snprintf(buf, sizeof(buf), " | %.9s%s since=%.1f next=%.1f %s",
+                        w->getTitle().c_str(),
+                        w == reference ? "*" : "",
+                        period * 1000.0 - toNext,
+                        toNext,
+                        tooClose ? "close" : (done ? "done" : "PRESENT"));
+                    logLine += buf;
+                }
             }
         }
         p.lastFrameTime = frameTime;
@@ -1197,6 +1238,33 @@ namespace ftk
                 }
                 window->_update(p.fontSystem, p.iconSystem, p.style);
             }
+        }
+
+        if (logLoop && p.vblankLoop)
+        {
+            // The presents made this iteration: how long after it started,
+            // and how long before the refresh each was for (negative is
+            // after it).
+            for (const auto& w : shown)
+            {
+                const auto& time = w->_presentedTime();
+                const auto& label = w->_presentedFor();
+                if (time && label && *time >= tickStart)
+                {
+                    char buf[96];
+                    snprintf(buf, sizeof(buf), " | %.9s at=+%.1f before=%.1f",
+                        w->getTitle().c_str(),
+                        std::chrono::duration<double, std::milli>(*time - tickStart).count(),
+                        std::chrono::duration<double, std::milli>(*label - *time).count());
+                    logLine += buf;
+                }
+            }
+            char buf[32];
+            snprintf(buf, sizeof(buf), " | took=%.1f",
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - tickStart).count());
+            logLine += buf;
+            fprintf(stderr, "%s\n", logLine.c_str());
         }
     }
 
@@ -1784,7 +1852,14 @@ namespace ftk
                 {
                     // On a watcher's blank where a timer would wake late
                     // (see waitVBlank()), and otherwise at the time.
-                    waitVBlank(*p.vblankWake);
+                    if (*p.vblankWake > t1)
+                    {
+                        p.vblankWoke = waitVBlank(*p.vblankWake) ? 'S' : 'T';
+                    }
+                    else
+                    {
+                        p.vblankWoke = '-';
+                    }
                 }
                 else
                 {

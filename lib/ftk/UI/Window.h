@@ -142,6 +142,11 @@ namespace ftk
         void _setPresentLabel(const std::optional<std::chrono::steady_clock::time_point>&);
         const std::optional<std::chrono::steady_clock::time_point>& _presentedLabel() const;
 
+        //! When the last present was made, and the refresh it was meant
+        //! for, for the loop's log (FTK_LOG_FRAME_PER_WINDOW).
+        const std::optional<std::chrono::steady_clock::time_point>& _presentedTime() const;
+        const std::optional<std::chrono::steady_clock::time_point>& _presentedFor() const;
+
         //! The period of the display the window is on, in seconds.
         double _displayPeriod();
 
