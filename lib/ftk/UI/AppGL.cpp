@@ -981,6 +981,7 @@ namespace ftk
         std::string logLine;
         std::string logCost;
         std::chrono::steady_clock::time_point tickStart;
+        const auto tickBegin = std::chrono::steady_clock::now();
         // When each window's display next refreshes, for the order they
         // are drawn in.
         std::map<const IWindow*, std::chrono::steady_clock::time_point> nextRefresh;
@@ -1386,6 +1387,25 @@ namespace ftk
                     std::chrono::steady_clock::now() - tickStart).count());
             logLine += buf;
             fprintf(stderr, "%s%s\n", logLine.c_str(), logCost.c_str());
+        }
+        else if (logLoop && pacedWindow)
+        {
+            // Paced by one window's presents: when the iteration started,
+            // how long after the last one, the refresh its frame is for,
+            // and how long it took.
+            static const auto logStart = tickBegin;
+            static auto logLast = tickBegin;
+            const auto ms = [](const std::chrono::steady_clock::duration& value)
+                {
+                    return std::chrono::duration<double, std::milli>(value).count();
+                };
+            fprintf(stderr, "fpw paced t=%.1f since=%.1f frame=%.1f took=%.1f%s\n",
+                ms(tickBegin - logStart),
+                ms(tickBegin - logLast),
+                frameTime ? ms(*frameTime - logStart) : 0.0,
+                ms(std::chrono::steady_clock::now() - tickBegin),
+                logCost.c_str());
+            logLast = tickBegin;
         }
     }
 
