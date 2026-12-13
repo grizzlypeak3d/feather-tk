@@ -964,284 +964,130 @@ namespace ftk
         _p->running = false;
     }
 
+    //! One iteration of the loop: how it is paced, and what its frames are
+    //! for. See App::tick().
+    struct App::Tick
+    {
+        //! The refresh the context's frame is for, and the display's
+        //! period, when the loop is paced.
+        std::optional<std::chrono::steady_clock::time_point> time;
+        double period = 0.0;
+
+        //! The window the loop is paced by, whose presents wait for its
+        //! display. None unpaced, and none when each window chooses its
+        //! own frame.
+        std::shared_ptr<Window> pacedWindow;
+
+        //! Each window choosing its own frame: the windows on screen, the
+        //! one the playback clock follows, and when each one's display
+        //! next refreshes.
+        std::vector<std::shared_ptr<Window> > shown;
+        std::shared_ptr<Window> reference;
+        std::map<const IWindow*, std::chrono::steady_clock::time_point> nextRefresh;
+
+        //! Another clock the frames are for, a video output device's (see
+        //! App::setFrameTimeSource()).
+        bool source = false;
+        std::chrono::steady_clock::time_point sourceTime;
+        double sourcePeriod = 0.0;
+
+        //! FTK_LOG_FRAME_PER_WINDOW: when the iteration started, when its
+        //! windows began choosing their frames, and the line.
+        bool log = false;
+        std::chrono::steady_clock::time_point start;
+        std::chrono::steady_clock::time_point perWindowStart;
+        std::string logLine;
+        std::string logCost;
+    };
+
+    namespace
+    {
+        // Where a window's frame went, for the log: its widgets' ticks, the
+        // layout, drawing the widgets, the renderer's end, acquiring the
+        // swapchain and submitting, and the costliest widgets to tick and
+        // to draw.
+        std::string getFrameLogCost(
+            const std::shared_ptr<IWindow>& window,
+            double tickMs,
+            FrameLog& frameLog)
+        {
+            std::string title;
+            if (auto w = std::dynamic_pointer_cast<Window>(window))
+            {
+                title = w->getTitle();
+            }
+            char buf[160];
+            snprintf(buf, sizeof(buf),
+                " | %.9s tick=%.1f size=%.1f draw=%.1f end=%.1f acquire=%.1f submit=%.1f",
+                title.c_str(),
+                tickMs,
+                frameLog.size,
+                frameLog.draw,
+                frameLog.end,
+                frameLog.acquire,
+                frameLog.submit);
+            std::string out = buf;
+            if (!frameLog.sizeBy.empty())
+            {
+                out += " size by: " + frameLog.sizeBy;
+            }
+            const std::string ticks = FrameLog::top(frameLog.ticks, 3);
+            if (!ticks.empty())
+            {
+                out += " ticks: " + ticks;
+            }
+            const std::string draws = FrameLog::top(frameLog.draws, 4);
+            if (!draws.empty())
+            {
+                out += " draws: " + draws;
+            }
+            frameLog.clear();
+            return out;
+        }
+    }
+
     void App::tick()
     {
         FTK_P();
 
-        // Paced: the window presents every refresh, which waits for the
-        // display, so each iteration starts just after one, and the frame
-        // made now is for the next.
-        std::optional<std::chrono::steady_clock::time_point> frameTime;
-        double framePeriod = 0.0;
-        const bool paced = p.isPaced() && _context->isBusy();
-        auto pacedWindow = paced ? _pacedWindow() : nullptr;
-
-        // FTK_LOG_FRAME_PER_WINDOW: a line an iteration of the loop below,
-        // for finding what comes before a present that misses its refresh.
+        // FTK_LOG_FRAME_PER_WINDOW: a line an iteration, for finding what
+        // comes before a present that misses its refresh.
         static const bool logLoop = std::getenv("FTK_LOG_FRAME_PER_WINDOW") != nullptr;
         FrameLog& frameLog = getFrameLog();
         frameLog.enabled = logLoop;
-        std::string logLine;
-        std::string logCost;
-        std::chrono::steady_clock::time_point tickStart;
-        const auto tickBegin = std::chrono::steady_clock::now();
-        // When each window's display next refreshes, for the order they
-        // are drawn in.
-        std::map<const IWindow*, std::chrono::steady_clock::time_point> nextRefresh;
 
-        // With two or more windows on screen, each chooses its own frame:
-        // the frames chosen for one display's refreshes do not suit
-        // another's at another rate (a 60 Hz window beside a 50 Hz one had
-        // 500 to 1200 hitches a minute), and a loop that goes round once a
-        // refresh of one display cannot show another every frame. No window
-        // is waited on: each presents once a refresh of its own display,
-        // after it, the frame for the next, and the loop sleeps until the
-        // next refresh of any of them (see run()). The paced window is the
-        // one the playback clock follows. Where it can be done: every
-        // window's display has its vertical blanks watched, and a present
-        // made after one does not wait. FTK_FRAME_PER_WINDOW=0 turns it
-        // off, and 2 does it with one window as well.
-        static const int perWindow = []
-            {
-                const char* env = std::getenv("FTK_FRAME_PER_WINDOW");
-                return env ? std::atoi(env) : 1;
-            }();
-        std::vector<std::shared_ptr<Window> > shown;
-        std::shared_ptr<Window> reference;
-        if (perWindow > 0 && pacedWindow)
+        // The iteration is paced one of three ways:
+        //
+        // * Not at all: nothing is playing, or pacing is off. The loop
+        //   goes round on its timer and the frames are for now.
+        // * By one window (_tickPaced()): it presents every refresh, which
+        //   waits for its display, so each iteration starts just after a
+        //   refresh and the frame made now is for the next.
+        // * By the displays (_tickPerWindow()): each window chooses the
+        //   frame for its own display's next refresh, none is waited on,
+        //   and the loop sleeps until the next refresh of any of them.
+        //
+        // _tickMode() says which.
+        Tick tick;
+        tick.log = logLoop;
+        tick.start = std::chrono::steady_clock::now();
+        _tickMode(tick);
+        if (tick.pacedWindow)
         {
-            for (const auto& window : p.windows)
-            {
-                auto w = std::dynamic_pointer_cast<Window>(window);
-                if (w && w->isVisible(false) && !w->isOffscreen())
-                {
-                    shown.push_back(w);
-                }
-            }
+            _tickPaced(tick);
         }
-        // Another clock the frames are for, a video output device's: then
-        // one window chooses its own frame as well, since the device's
-        // ticks are not its display's refreshes, and no window is the
-        // clock's.
-        std::chrono::steady_clock::time_point sourceTime;
-        double sourcePeriod = 0.0;
-        const bool source =
-            p.frameTimeSource &&
-            _context->isBusy() &&
-            p.frameTimeSource(std::chrono::steady_clock::now(), sourceTime, sourcePeriod);
-        p.vblankLoop = shown.size() >= ((perWindow > 1 || source) ? 1 : 2);
-        for (const auto& w : shown)
-        {
-            // Every window's watcher is started, so they are all running
-            // when the last of them is.
-            const bool watched = w->_watchRefreshes();
-            p.vblankLoop &= watched && w->_presentsWithoutWaiting();
-        }
-        p.vblankWake.reset();
-        if (p.vblankLoop)
-        {
-            reference = pacedWindow;
-            pacedWindow.reset();
-        }
-        for (const auto& window : p.windows)
-        {
-            if (auto w = std::dynamic_pointer_cast<Window>(window))
-            {
-                // The others do not wait for their displays: a frame
-                // drawn in one would hold the loop up until its display's
-                // refresh as well, which is not in step with the paced one.
-                w->_setPresentEveryRefresh(w == pacedWindow);
-                w->_setSwapWait(!pacedWindow || w == pacedWindow);
-            }
-        }
-        if (pacedWindow)
-        {
-            // Each frame is for the refresh after the last one's: the
-            // window presents once a refresh. Not read off the clock alone
-            // as the refresh after the one nearest now: where a present
-            // returns partway through a refresh (the GPU renderer on
-            // Windows, acquiring a swapchain image as one frees up) an
-            // iteration that started more than half a refresh late chose a
-            // frame a refresh ahead, and the next one the same frame again
-            // (200 hitches a minute on the Dell's A4000).
-            const auto now = std::chrono::steady_clock::now();
-            // The next refresh, and the one a frame made now can be for at
-            // the latest: the one after the refresh nearest now.
-            const auto ahead = pacedWindow->_nearestRefresh(now, 0.5);
-            const auto latest = pacedWindow->_nearestRefresh(now, 1.0);
-            if (ahead && latest)
-            {
-                framePeriod = std::chrono::duration<double>(
-                    *pacedWindow->_nearestRefresh(*ahead, 1.0) - *ahead).count();
-                frameTime = *latest;
-                if (p.lastFrameTime)
-                {
-                    // Each frame for the refresh after the last one's. Not
-                    // later than the latest: the loop can go round twice in
-                    // a refresh (an OpenGL swap on Windows queued rather
-                    // than waited for), and stepping each time ran the
-                    // frames ahead of the clock until they snapped back
-                    // (the A4000 went from no hitches to a hundred a
-                    // minute). And a refresh behind the next one at most:
-                    // with frames in flight an iteration can start up to a
-                    // refresh after the one its frame is for (the GPU
-                    // renderer on Windows), and further behind is a loop
-                    // that fell behind, which skips ahead.
-                    const auto period = *pacedWindow->_nearestRefresh(*ahead, 1.0) - *ahead;
-                    const auto step = *pacedWindow->_nearestRefresh(*p.lastFrameTime, 1.0);
-                    frameTime = std::clamp(step, *ahead - period, *latest);
-                }
-            }
-        }
-        for (const auto& window : p.windows)
-        {
-            if (auto w = std::dynamic_pointer_cast<Window>(window))
-            {
-                const bool own =
-                    p.vblankLoop &&
-                    std::find(shown.begin(), shown.end(), w) != shown.end();
-                w->_setRefreshesWatched(own);
-                if (!own)
-                {
-                    w->_setFrameTime(std::nullopt);
-                    w->_setPresentHeld(false);
-                    w->_setPresentLabel(std::nullopt);
-                }
-            }
-        }
-        if (p.vblankLoop)
-        {
-            // How near its next refresh a window is held back from
-            // presenting. One, three and six milliseconds measured the
-            // same with one window on the Dell's A4000;
-            // FTK_PRESENT_MARGIN_MS is for measuring with two.
-            static const double margin = []
-                {
-                    const char* env = std::getenv("FTK_PRESENT_MARGIN_MS");
-                    return (env ? std::atof(env) : 3.0) / 1000.0;
-                }();
-            // The refresh a window's frame is chosen for, counted in
-            // refreshes from the one its present is shown at, so that the
-            // picture and the sound reach the display together. On macOS
-            // the refresh before: over HDMI from the M1 Max (Metal) the
-            // sound was then -3 to +1 ms from the picture, and 15 to 25 ms
-            // after it with the frame chosen for the refresh itself. One
-            // window paced by its presents has the same: its frame is on
-            // screen a refresh after the one it is chosen for (+5 to +8
-            // ms). Elsewhere not measured yet; FTK_FRAME_LEAD is for
-            // measuring it.
-            static const double lead = []
-                {
-                    if (const char* env = std::getenv("FTK_FRAME_LEAD"))
-                    {
-                        return std::atof(env);
-                    }
-#if defined(__APPLE__)
-                    return -1.0;
-#else // __APPLE__
-                    return 0.0;
-#endif // __APPLE__
-                }();
-            const auto seconds = [](double value)
-                {
-                    return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                        std::chrono::duration<double>(value));
-                };
-            const auto now = std::chrono::steady_clock::now();
-            tickStart = now;
-            if (logLoop)
-            {
-                static const auto logStart = now;
-                char buf[64];
-                snprintf(buf, sizeof(buf), "fpw t=%.1f wake=%c",
-                    std::chrono::duration<double, std::milli>(now - logStart).count(),
-                    p.vblankWoke);
-                logLine = buf;
-            }
-            for (const auto& w : shown)
-            {
-                w->_foldWatchedRefreshes();
-                const double period = w->_displayPeriod();
-                auto next = w->_nearestRefresh(now, 0.5);
-                if (!next)
-                {
-                    w->_setFrameTime(std::nullopt);
-                    w->_setPresentHeld(false);
-                    w->_setPresentLabel(std::nullopt);
-                    continue;
-                }
-                if ('S' == p.vblankWoke &&
-                    *next - now < std::chrono::milliseconds(1))
-                {
-                    // Woken by a display's refresh, with one reckoned to
-                    // be a moment away: it is the one that woke the loop,
-                    // and the frame is for the one after. The loop is
-                    // woken at once where it was not asleep (an iteration
-                    // that ran up to the refresh), sooner than the
-                    // refreshes are reckoned from its usual waking; held
-                    // as too close, the window had nothing new to show for
-                    // the next refresh (an A4000, two displays at 60 Hz).
-                    next = *next + seconds(period);
-                }
-                // A present now is shown at the display's next refresh,
-                // and one a refresh: held once this refresh has its
-                // present, and when the refresh is too near to be sure of.
-                const bool tooClose = *next - now < seconds(margin);
-                const auto& last = w->_presentedLabel();
-                const bool done = last && *next - *last < seconds(period / 2.0);
-                const bool held = tooClose || done;
-                // Every refresh, drawn or not: a present after a refresh
-                // without one reached the screen a refresh sooner than one
-                // after another (the M1 Max, Metal), which at 25 fps on 50
-                // Hz showed frames for one refresh and three.
-                w->_setPresentEveryRefresh(true);
-                w->_setPresentHeld(held);
-                w->_setPresentLabel(held ? std::nullopt : next);
-                const auto chosen = *next + seconds(lead * period);
-                if (w == reference && !source)
-                {
-                    frameTime = (tooClose && p.lastFrameTime) ? *p.lastFrameTime : chosen;
-                    framePeriod = period;
-                    w->_setFrameTime(std::nullopt);
-                }
-                else if (!held)
-                {
-                    w->_setFrameTime(chosen);
-                }
-                const auto wake = *next + std::chrono::milliseconds(1);
-                if (!p.vblankWake || wake < *p.vblankWake)
-                {
-                    p.vblankWake = wake;
-                }
-                nextRefresh[w.get()] = *next;
-                if (logLoop)
-                {
-                    // The window, how long since its display's last
-                    // refresh and until its next, and what it does: too
-                    // close to the next, done for it already, or presents.
-                    const double toNext =
-                        std::chrono::duration<double, std::milli>(*next - now).count();
-                    char buf[96];
-                    snprintf(buf, sizeof(buf), " | %.9s%s since=%.1f next=%.1f %s",
-                        w->getTitle().c_str(),
-                        w == reference ? "*" : "",
-                        period * 1000.0 - toNext,
-                        toNext,
-                        tooClose ? "close" : (done ? "done" : "PRESENT"));
-                    logLine += buf;
-                }
-            }
-        }
-        p.lastFrameTime = frameTime;
-        if (source)
+        _tickPerWindow(tick);
+
+        p.lastFrameTime = tick.time;
+        if (tick.source)
         {
             // Another clock the frames are for: the window's steps above
             // are kept for its own presents, and the frames are chosen
             // for this one.
-            frameTime = sourceTime;
-            framePeriod = sourcePeriod;
+            tick.time = tick.sourceTime;
+            tick.period = tick.sourcePeriod;
         }
-        _context->setFrameTime(frameTime, framePeriod);
+        _context->setFrameTime(tick.time, tick.period);
         const auto contextStart = std::chrono::steady_clock::now();
         _context->tick();
         if (logLoop)
@@ -1249,63 +1095,14 @@ namespace ftk
             char buf[32];
             snprintf(buf, sizeof(buf), " | context=%.1f",
                 getFrameLogMs(contextStart, std::chrono::steady_clock::now()));
-            logCost = buf;
+            tick.logCost = buf;
         }
         if (_context->isBusy())
         {
             p.active = true;
         }
 
-        // The order the windows are drawn in. Each choosing its own frame,
-        // the one whose display refreshes first, and of two that refresh
-        // together the one the playback clock follows, the window the
-        // picture is shown to an audience in: what is drawn second waits
-        // for the first, and a long draw there makes it miss its refresh.
-        // Two displays on one GPU at 60 Hz refreshed together to a tenth of
-        // a millisecond (the Dell's A4000), the main window's draw there
-        // took five milliseconds and now and then fourteen, and the
-        // secondary window, drawn after it, missed 18 refreshes in 30 s.
-        std::vector<std::shared_ptr<IWindow> > windows(p.windows.begin(), p.windows.end());
-        // FTK_FRAME_ORDER=0: in the order they were made, for comparing.
-        static const bool order = []
-            {
-                const char* env = std::getenv("FTK_FRAME_ORDER");
-                return !env || std::string(env) != "0";
-            }();
-        if (p.vblankLoop && order)
-        {
-            const auto time = [&](const std::shared_ptr<IWindow>& window)
-                {
-                    // Windows with no refresh known come last.
-                    const auto i = nextRefresh.find(window.get());
-                    return i != nextRefresh.end() ?
-                        i->second :
-                        std::chrono::steady_clock::time_point::max();
-                };
-            std::stable_sort(
-                windows.begin(),
-                windows.end(),
-                [&](const std::shared_ptr<IWindow>& a, const std::shared_ptr<IWindow>& b)
-                {
-                    return time(a) < time(b);
-                });
-            const auto i = std::find_if(
-                windows.begin(),
-                windows.end(),
-                [&](const std::shared_ptr<IWindow>& window)
-                {
-                    return window == reference;
-                });
-            if (i != windows.end() &&
-                i != windows.begin() &&
-                nextRefresh.find(i->get()) != nextRefresh.end() &&
-                time(*i) - time(windows.front()) < std::chrono::milliseconds(2))
-            {
-                // Together, to within what the estimates are good for.
-                std::rotate(windows.begin(), i, i + 1);
-            }
-        }
-        for (const auto& window : windows)
+        for (const auto& window : _tickOrder(tick))
         {
             const auto tickEventStart = std::chrono::steady_clock::now();
             TickEvent tickEvent;
@@ -1327,88 +1124,372 @@ namespace ftk
 
             if (logLoop)
             {
-                // Where the window's frame went: its widgets' ticks, the
-                // layout, drawing the widgets, the renderer's end,
-                // acquiring the swapchain and submitting, and the
-                // costliest widgets to tick and to draw.
-                std::string title;
-                if (auto w = std::dynamic_pointer_cast<Window>(window))
-                {
-                    title = w->getTitle();
-                }
-                char buf[160];
-                snprintf(buf, sizeof(buf),
-                    " | %.9s tick=%.1f size=%.1f draw=%.1f end=%.1f acquire=%.1f submit=%.1f",
-                    title.c_str(),
+                tick.logCost += getFrameLogCost(
+                    window,
                     getFrameLogMs(tickEventStart, tickEventDone),
-                    frameLog.size,
-                    frameLog.draw,
-                    frameLog.end,
-                    frameLog.acquire,
-                    frameLog.submit);
-                logCost += buf;
-                if (!frameLog.sizeBy.empty())
-                {
-                    logCost += " size by: " + frameLog.sizeBy;
-                }
-                const std::string ticks = FrameLog::top(frameLog.ticks, 3);
-                if (!ticks.empty())
-                {
-                    logCost += " ticks: " + ticks;
-                }
-                const std::string draws = FrameLog::top(frameLog.draws, 4);
-                if (!draws.empty())
-                {
-                    logCost += " draws: " + draws;
-                }
-                frameLog.clear();
+                    frameLog);
             }
         }
 
-        if (logLoop && p.vblankLoop)
+        if (logLoop)
+        {
+            _tickLog(tick);
+        }
+    }
+
+    void App::_tickMode(Tick& tick)
+    {
+        FTK_P();
+
+        // Paced while something is playing: by the window the picture is
+        // shown in.
+        const bool paced = p.isPaced() && _context->isBusy();
+        tick.pacedWindow = paced ? _pacedWindow() : nullptr;
+
+        // With two or more windows on screen, each chooses its own frame:
+        // the frames chosen for one display's refreshes do not suit
+        // another's at another rate (a 60 Hz window beside a 50 Hz one had
+        // 500 to 1200 hitches a minute), and a loop that goes round once a
+        // refresh of one display cannot show another every frame. Where it
+        // can be done: every window's display has its vertical blanks
+        // watched, and a present made after one does not wait.
+        // FTK_FRAME_PER_WINDOW=0 turns it off, and 2 does it with one
+        // window as well.
+        static const int perWindow = []
+            {
+                const char* env = std::getenv("FTK_FRAME_PER_WINDOW");
+                return env ? std::atoi(env) : 1;
+            }();
+        if (perWindow > 0 && tick.pacedWindow)
+        {
+            for (const auto& window : p.windows)
+            {
+                auto w = std::dynamic_pointer_cast<Window>(window);
+                if (w && w->isVisible(false) && !w->isOffscreen())
+                {
+                    tick.shown.push_back(w);
+                }
+            }
+        }
+        // Another clock the frames are for, a video output device's: then
+        // one window chooses its own frame as well, since the device's
+        // ticks are not its display's refreshes, and no window is the
+        // clock's.
+        tick.source =
+            p.frameTimeSource &&
+            _context->isBusy() &&
+            p.frameTimeSource(
+                std::chrono::steady_clock::now(),
+                tick.sourceTime,
+                tick.sourcePeriod);
+        p.vblankLoop = tick.shown.size() >= ((perWindow > 1 || tick.source) ? 1 : 2);
+        for (const auto& w : tick.shown)
+        {
+            // Every window's watcher is started, so they are all running
+            // when the last of them is.
+            const bool watched = w->_watchRefreshes();
+            p.vblankLoop &= watched && w->_presentsWithoutWaiting();
+        }
+        p.vblankWake.reset();
+        if (p.vblankLoop)
+        {
+            // The paced window is the one the playback clock follows.
+            tick.reference = tick.pacedWindow;
+            tick.pacedWindow.reset();
+        }
+        for (const auto& window : p.windows)
+        {
+            if (auto w = std::dynamic_pointer_cast<Window>(window))
+            {
+                // The others do not wait for their displays: a frame
+                // drawn in one would hold the loop up until its display's
+                // refresh as well, which is not in step with the paced one.
+                w->_setPresentEveryRefresh(w == tick.pacedWindow);
+                w->_setSwapWait(!tick.pacedWindow || w == tick.pacedWindow);
+            }
+        }
+    }
+
+    void App::_tickPaced(Tick& tick)
+    {
+        FTK_P();
+        const auto& pacedWindow = tick.pacedWindow;
+
+        // Each frame is for the refresh after the last one's: the
+        // window presents once a refresh. Not read off the clock alone
+        // as the refresh after the one nearest now: where a present
+        // returns partway through a refresh (the GPU renderer on
+        // Windows, acquiring a swapchain image as one frees up) an
+        // iteration that started more than half a refresh late chose a
+        // frame a refresh ahead, and the next one the same frame again
+        // (200 hitches a minute on the Dell's A4000).
+        const auto now = std::chrono::steady_clock::now();
+        // The next refresh, and the one a frame made now can be for at
+        // the latest: the one after the refresh nearest now.
+        const auto ahead = pacedWindow->_nearestRefresh(now, 0.5);
+        const auto latest = pacedWindow->_nearestRefresh(now, 1.0);
+        if (ahead && latest)
+        {
+            tick.period = std::chrono::duration<double>(
+                *pacedWindow->_nearestRefresh(*ahead, 1.0) - *ahead).count();
+            tick.time = *latest;
+            if (p.lastFrameTime)
+            {
+                // Each frame for the refresh after the last one's. Not
+                // later than the latest: the loop can go round twice in
+                // a refresh (an OpenGL swap on Windows queued rather
+                // than waited for), and stepping each time ran the
+                // frames ahead of the clock until they snapped back
+                // (the A4000 went from no hitches to a hundred a
+                // minute). And a refresh behind the next one at most:
+                // with frames in flight an iteration can start up to a
+                // refresh after the one its frame is for (the GPU
+                // renderer on Windows), and further behind is a loop
+                // that fell behind, which skips ahead.
+                const auto period = *pacedWindow->_nearestRefresh(*ahead, 1.0) - *ahead;
+                const auto step = *pacedWindow->_nearestRefresh(*p.lastFrameTime, 1.0);
+                tick.time = std::clamp(step, *ahead - period, *latest);
+            }
+        }
+    }
+
+    void App::_tickPerWindow(Tick& tick)
+    {
+        FTK_P();
+
+        // The windows that choose their own frames this iteration; the
+        // others are given none.
+        for (const auto& window : p.windows)
+        {
+            if (auto w = std::dynamic_pointer_cast<Window>(window))
+            {
+                const bool own =
+                    p.vblankLoop &&
+                    std::find(tick.shown.begin(), tick.shown.end(), w) != tick.shown.end();
+                w->_setRefreshesWatched(own);
+                if (!own)
+                {
+                    w->_setFrameTime(std::nullopt);
+                    w->_setPresentHeld(false);
+                    w->_setPresentLabel(std::nullopt);
+                }
+            }
+        }
+        if (!p.vblankLoop)
+        {
+            return;
+        }
+
+        // How near its next refresh a window is held back from
+        // presenting, in seconds. One, three and six milliseconds measured
+        // the same with one window on the Dell's A4000.
+        const double margin = 0.003;
+        // The refresh a window's frame is chosen for, counted in
+        // refreshes from the one its present is shown at, so that the
+        // picture and the sound reach the display together. On macOS
+        // the refresh before: over HDMI from the M1 Max (Metal) the
+        // sound was then -3 to +1 ms from the picture, and 15 to 25 ms
+        // after it with the frame chosen for the refresh itself. One
+        // window paced by its presents has the same: its frame is on
+        // screen a refresh after the one it is chosen for (+5 to +8
+        // ms). Elsewhere not measured yet.
+#if defined(__APPLE__)
+        const double lead = -1.0;
+#else // __APPLE__
+        const double lead = 0.0;
+#endif // __APPLE__
+        const auto seconds = [](double value)
+            {
+                return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>(value));
+            };
+        const auto now = std::chrono::steady_clock::now();
+        tick.perWindowStart = now;
+        if (tick.log)
+        {
+            static const auto logStart = now;
+            char buf[64];
+            snprintf(buf, sizeof(buf), "fpw t=%.1f wake=%c",
+                std::chrono::duration<double, std::milli>(now - logStart).count(),
+                p.vblankWoke);
+            tick.logLine = buf;
+        }
+        for (const auto& w : tick.shown)
+        {
+            w->_foldWatchedRefreshes();
+            const double period = w->_displayPeriod();
+            auto next = w->_nearestRefresh(now, 0.5);
+            if (!next)
+            {
+                w->_setFrameTime(std::nullopt);
+                w->_setPresentHeld(false);
+                w->_setPresentLabel(std::nullopt);
+                continue;
+            }
+            if ('S' == p.vblankWoke &&
+                *next - now < std::chrono::milliseconds(1))
+            {
+                // Woken by a display's refresh, with one reckoned to
+                // be a moment away: it is the one that woke the loop,
+                // and the frame is for the one after. The loop is
+                // woken at once where it was not asleep (an iteration
+                // that ran up to the refresh), sooner than the
+                // refreshes are reckoned from its usual waking; held
+                // as too close, the window had nothing new to show for
+                // the next refresh (an A4000, two displays at 60 Hz).
+                next = *next + seconds(period);
+            }
+            // A present now is shown at the display's next refresh,
+            // and one a refresh: held once this refresh has its
+            // present, and when the refresh is too near to be sure of.
+            const bool tooClose = *next - now < seconds(margin);
+            const auto& last = w->_presentedLabel();
+            const bool done = last && *next - *last < seconds(period / 2.0);
+            const bool held = tooClose || done;
+            // Every refresh, drawn or not: a present after a refresh
+            // without one reached the screen a refresh sooner than one
+            // after another (the M1 Max, Metal), which at 25 fps on 50
+            // Hz showed frames for one refresh and three.
+            w->_setPresentEveryRefresh(true);
+            w->_setPresentHeld(held);
+            w->_setPresentLabel(held ? std::nullopt : next);
+            const auto chosen = *next + seconds(lead * period);
+            if (w == tick.reference && !tick.source)
+            {
+                // The window the playback clock follows: its frame is the
+                // context's.
+                tick.time = (tooClose && p.lastFrameTime) ? *p.lastFrameTime : chosen;
+                tick.period = period;
+                w->_setFrameTime(std::nullopt);
+            }
+            else if (!held)
+            {
+                w->_setFrameTime(chosen);
+            }
+            // The loop sleeps until the first of the next refreshes.
+            const auto wake = *next + std::chrono::milliseconds(1);
+            if (!p.vblankWake || wake < *p.vblankWake)
+            {
+                p.vblankWake = wake;
+            }
+            tick.nextRefresh[w.get()] = *next;
+            if (tick.log)
+            {
+                // The window, how long since its display's last
+                // refresh and until its next, and what it does: too
+                // close to the next, done for it already, or presents.
+                const double toNext =
+                    std::chrono::duration<double, std::milli>(*next - now).count();
+                char buf[96];
+                snprintf(buf, sizeof(buf), " | %.9s%s since=%.1f next=%.1f %s",
+                    w->getTitle().c_str(),
+                    w == tick.reference ? "*" : "",
+                    period * 1000.0 - toNext,
+                    toNext,
+                    tooClose ? "close" : (done ? "done" : "PRESENT"));
+                tick.logLine += buf;
+            }
+        }
+    }
+
+    std::vector<std::shared_ptr<IWindow> > App::_tickOrder(const Tick& tick) const
+    {
+        FTK_P();
+
+        // The order the windows are drawn in. Each choosing its own frame,
+        // the one whose display refreshes first, and of two that refresh
+        // together the one the playback clock follows, the window the
+        // picture is shown to an audience in: what is drawn second waits
+        // for the first, and a long draw there makes it miss its refresh.
+        // Two displays on one GPU at 60 Hz refreshed together to a tenth of
+        // a millisecond (the Dell's A4000), the main window's draw there
+        // took five milliseconds and now and then fourteen, and the
+        // secondary window, drawn after it, missed 18 refreshes in 30 s.
+        // Otherwise the order they were made in.
+        std::vector<std::shared_ptr<IWindow> > out(p.windows.begin(), p.windows.end());
+        if (p.vblankLoop)
+        {
+            const auto time = [&tick](const std::shared_ptr<IWindow>& window)
+                {
+                    // Windows with no refresh known come last.
+                    const auto i = tick.nextRefresh.find(window.get());
+                    return i != tick.nextRefresh.end() ?
+                        i->second :
+                        std::chrono::steady_clock::time_point::max();
+                };
+            std::stable_sort(
+                out.begin(),
+                out.end(),
+                [&](const std::shared_ptr<IWindow>& a, const std::shared_ptr<IWindow>& b)
+                {
+                    return time(a) < time(b);
+                });
+            const auto i = std::find_if(
+                out.begin(),
+                out.end(),
+                [&](const std::shared_ptr<IWindow>& window)
+                {
+                    return window == tick.reference;
+                });
+            if (i != out.end() &&
+                i != out.begin() &&
+                tick.nextRefresh.find(i->get()) != tick.nextRefresh.end() &&
+                time(*i) - time(out.front()) < std::chrono::milliseconds(2))
+            {
+                // Together, to within what the estimates are good for.
+                std::rotate(out.begin(), i, i + 1);
+            }
+        }
+        return out;
+    }
+
+    void App::_tickLog(const Tick& tick)
+    {
+        FTK_P();
+        const auto ms = [](const std::chrono::steady_clock::duration& value)
+            {
+                return std::chrono::duration<double, std::milli>(value).count();
+            };
+        if (p.vblankLoop)
         {
             // The presents made this iteration: how long after it started,
             // and how long before the refresh each was for (negative is
             // after it).
-            for (const auto& w : shown)
+            std::string line = tick.logLine;
+            for (const auto& w : tick.shown)
             {
                 const auto& time = w->_presentedTime();
                 const auto& label = w->_presentedFor();
-                if (time && label && *time >= tickStart)
+                if (time && label && *time >= tick.perWindowStart)
                 {
                     char buf[96];
                     snprintf(buf, sizeof(buf), " | %.9s at=+%.1f before=%.1f",
                         w->getTitle().c_str(),
-                        std::chrono::duration<double, std::milli>(*time - tickStart).count(),
-                        std::chrono::duration<double, std::milli>(*label - *time).count());
-                    logLine += buf;
+                        ms(*time - tick.perWindowStart),
+                        ms(*label - *time));
+                    line += buf;
                 }
             }
             char buf[32];
             snprintf(buf, sizeof(buf), " | took=%.1f",
-                std::chrono::duration<double, std::milli>(
-                    std::chrono::steady_clock::now() - tickStart).count());
-            logLine += buf;
-            fprintf(stderr, "%s%s\n", logLine.c_str(), logCost.c_str());
+                ms(std::chrono::steady_clock::now() - tick.perWindowStart));
+            line += buf;
+            fprintf(stderr, "%s%s\n", line.c_str(), tick.logCost.c_str());
         }
-        else if (logLoop && pacedWindow)
+        else if (tick.pacedWindow)
         {
             // Paced by one window's presents: when the iteration started,
             // how long after the last one, the refresh its frame is for,
             // and how long it took.
-            static const auto logStart = tickBegin;
-            static auto logLast = tickBegin;
-            const auto ms = [](const std::chrono::steady_clock::duration& value)
-                {
-                    return std::chrono::duration<double, std::milli>(value).count();
-                };
+            static const auto logStart = tick.start;
+            static auto logLast = tick.start;
             fprintf(stderr, "fpw paced t=%.1f since=%.1f frame=%.1f took=%.1f%s\n",
-                ms(tickBegin - logStart),
-                ms(tickBegin - logLast),
-                frameTime ? ms(*frameTime - logStart) : 0.0,
-                ms(std::chrono::steady_clock::now() - tickBegin),
-                logCost.c_str());
-            logLast = tickBegin;
+                ms(tick.start - logStart),
+                ms(tick.start - logLast),
+                tick.time ? ms(*tick.time - logStart) : 0.0,
+                ms(std::chrono::steady_clock::now() - tick.start),
+                tick.logCost.c_str());
+            logLast = tick.start;
         }
     }
 

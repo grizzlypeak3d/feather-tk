@@ -413,6 +413,12 @@ namespace ftk
         static bool _eventWatch(void*, SDL_Event*);
 #endif // FTK_SDL3
 
+        struct Tick;
+        void _tickMode(Tick&);
+        void _tickPaced(Tick&);
+        void _tickPerWindow(Tick&);
+        std::vector<std::shared_ptr<IWindow> > _tickOrder(const Tick&) const;
+        void _tickLog(const Tick&);
         void _tickRecursive(
             const std::shared_ptr<IWidget>&,
             bool visible,
