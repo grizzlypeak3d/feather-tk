@@ -75,13 +75,17 @@ namespace ftk
 
     //! Get the renderer an application draws with when nothing else is
     //! asked for: the GPU renderer on macOS, where it is Metal and OpenGL
-    //! is deprecated, and on Windows, where it is Vulkan and OpenGL on a
+    //! is deprecated, on Windows, where it is Vulkan and OpenGL on a
     //! display that is not the primary one is recomposed at the primary's
-    //! rate; OpenGL elsewhere. On a Mac with little else running, OpenGL
-    //! in full screen had a swap held about once a second (30 to 140
-    //! hitches a minute playing at 24 and 30 fps), where Metal had none.
-    //! Where the GPU renderer cannot start, OpenGL draws instead; see
-    //! gpu::start().
+    //! rate, and on Linux, where it is Vulkan (paced, one window on
+    //! NVIDIA under X11 had no hitch at 29.97 and 23.976 fps where OpenGL
+    //! had 59 and 11 a minute, and on AMD under Wayland OpenGL strobed
+    //! with large frames where Vulkan did not); OpenGL elsewhere, and in
+    //! a build without the GPU renderer. On a Mac with little else
+    //! running, OpenGL in full screen had a swap held about once a second
+    //! (30 to 140 hitches a minute playing at 24 and 30 fps), where Metal
+    //! had none. Where the GPU renderer cannot start, OpenGL draws
+    //! instead; see gpu::start().
     FTK_UI_API Renderer getDefaultRenderer();
 
     //! Get whether playback is paced to the display when nothing else is

@@ -120,7 +120,10 @@ namespace ftk
 
     Renderer getDefaultRenderer()
     {
-#if (defined(__APPLE__) && !TARGET_OS_IPHONE || defined(_WINDOWS)) && defined(FTK_GPU)
+#if defined(FTK_GPU) && \
+    ((defined(__APPLE__) && !TARGET_OS_IPHONE) || \
+     defined(_WINDOWS) || \
+     defined(__linux__))
         return Renderer::GPU;
 #else
         return Renderer::OpenGL;
