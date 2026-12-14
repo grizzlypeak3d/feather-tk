@@ -60,7 +60,7 @@ it helps to know them:
 ## Building and testing
 
 The super build builds the dependencies; feather-tk is then built against
-them. README.md has the commands for each platform. The tests are on by
+them. docs/Building.md has the commands for each platform. The tests are on by
 default (`ftk_TESTS`); Python is `-Dftk_PYTHON=ON`. Then, in the build
 directory:
 
