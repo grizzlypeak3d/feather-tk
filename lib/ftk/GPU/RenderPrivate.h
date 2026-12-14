@@ -97,6 +97,7 @@ namespace ftk
         {
             float color[4];
             float yuvCoefficients[4];
+            float chromaSiting[4] = { 0.F, 0.F, 0.F, 0.F };
             int32_t opaque = 0;
             int32_t imageType = 0;
             int32_t channelCount = 0;
@@ -117,6 +118,7 @@ namespace ftk
         struct ImageScaleXUniforms
         {
             float yuvCoefficients[4];
+            float chromaSiting[4] = { 0.F, 0.F, 0.F, 0.F };
             int32_t imageType = 0;
             int32_t channelCount = 0;
             int32_t videoLevels = 0;

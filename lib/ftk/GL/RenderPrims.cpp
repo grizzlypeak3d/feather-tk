@@ -651,6 +651,12 @@ namespace ftk
                 shader->setUniform("videoLevels", static_cast<int>(videoLevels));
                 shader->setUniform("yuvCoefficients", getYUVCoefficients(info.yuvCoefficients));
                 shader->setUniform("sampleScale", getSampleScale(info));
+                // Each tap reads one luma sample, so the chroma is taken
+                // for the sample.
+                ImageFilters tapFilters;
+                tapFilters.minify = ImageFilter::Nearest;
+                tapFilters.magnify = ImageFilter::Nearest;
+                shader->setUniform("chromaSiting", getChromaSiting(info, tapFilters));
                 shader->setUniform("mirrorX", info.layout.mirror.x);
                 shader->setUniform("scaleTaps", p.scale.xTaps);
                 _setActiveTextures(shader, info, textures);
@@ -790,6 +796,16 @@ namespace ftk
             {
                 texture->setFilters(textureFilters);
             }
+            // The chroma planes of 4:2:2 and 4:2:0 are sampled linearly
+            // whatever the filters; see getChromaSiting().
+            const Size2I subsampling = getChromaSubsampling(info.type);
+            if (subsampling.w > 1 || subsampling.h > 1)
+            {
+                for (size_t i = 1; i < textures.size(); ++i)
+                {
+                    textures[i]->setFilters(ImageFilters());
+                }
+            }
             p.diag.textures += textures.size();
 
             if (ImageFilter::HighQuality == imageOptions.imageFilters.minify &&
@@ -819,7 +835,8 @@ namespace ftk
             }
             shader->setUniform("videoLevels", static_cast<int>(videoLevels));
             shader->setUniform("yuvCoefficients", getYUVCoefficients(info.yuvCoefficients));
-                shader->setUniform("sampleScale", getSampleScale(info));
+            shader->setUniform("sampleScale", getSampleScale(info));
+            shader->setUniform("chromaSiting", getChromaSiting(info, textureFilters));
             shader->setUniform("mirrorX", info.layout.mirror.x);
             shader->setUniform("mirrorY", info.layout.mirror.y);
 

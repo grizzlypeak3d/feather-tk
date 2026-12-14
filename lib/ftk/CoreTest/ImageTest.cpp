@@ -40,6 +40,7 @@ namespace ftk
             FTK_TEST_ENUM(ImageType);
             FTK_TEST_ENUM(VideoLevels);
             FTK_TEST_ENUM(YUVCoefficients);
+            FTK_TEST_ENUM(ChromaLocation);
         }
         
         void ImageTest::_info()
@@ -80,6 +81,35 @@ namespace ftk
                 FTK_CHECK(1.F == getSampleScale(info));
                 ImageInfo other(Size2I(1920, 1080), ImageType::YUV_420P_U16);
                 FTK_CHECK(info != other);
+            }
+            {
+                // Where the chroma planes are sampled, from where the luma
+                // is: half a luma sample on for chroma that sits on a luma
+                // sample, in the image as stored.
+                FTK_CHECK(Size2I(2, 2) == getChromaSubsampling(ImageType::YUV_420P_U8));
+                FTK_CHECK(Size2I(2, 2) == getChromaSubsampling(ImageType::YUV_420SP_U16));
+                FTK_CHECK(Size2I(2, 1) == getChromaSubsampling(ImageType::YUV_422P_U16));
+                FTK_CHECK(Size2I(1, 1) == getChromaSubsampling(ImageType::YUV_444P_U8));
+                FTK_CHECK(Size2I(1, 1) == getChromaSubsampling(ImageType::RGB_U8));
+                ImageInfo info(Size2I(100, 50), ImageType::YUV_420P_U8);
+                FTK_CHECK(ChromaLocation::Left == info.chromaLocation);
+                FTK_CHECK(V2F(.005F, 0.F) == getChromaOffset(info));
+                info.layout.mirror.x = true;
+                FTK_CHECK(V2F(-.005F, 0.F) == getChromaOffset(info));
+                info.layout.mirror.x = false;
+                info.chromaLocation = ChromaLocation::Center;
+                FTK_CHECK(V2F() == getChromaOffset(info));
+                info.chromaLocation = ChromaLocation::TopLeft;
+                FTK_CHECK(V2F(.005F, -.01F) == getChromaOffset(info));
+                info.layout.mirror.y = true;
+                FTK_CHECK(V2F(.005F, .01F) == getChromaOffset(info));
+                // 4:2:2 has a chroma sample on every row.
+                info.type = ImageType::YUV_422P_U8;
+                FTK_CHECK(V2F(.005F, 0.F) == getChromaOffset(info));
+                info.type = ImageType::YUV_444P_U8;
+                FTK_CHECK(V2F() == getChromaOffset(info));
+                info.type = ImageType::RGB_U8;
+                FTK_CHECK(V2F() == getChromaOffset(info));
             }
         }
         

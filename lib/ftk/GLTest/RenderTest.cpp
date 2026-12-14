@@ -11,8 +11,10 @@
 #include <ftk/Core/Assert.h>
 #include <ftk/Core/Context.h>
 #include <ftk/Core/FontSystem.h>
+#include <ftk/Core/Format.h>
 
 #include <array>
+#include <cmath>
 #include <cstring>
 
 using namespace ftk::gl;
@@ -313,6 +315,163 @@ namespace ftk
                 FTK_CHECK(count - 1 == Render::getTextureCacheCount());
                 FTK_CHECK(255 == draw(ImageFilter::Nearest, true));
                 FTK_CHECK(255 == draw(ImageFilter::Nearest, false));
+            }
+            {
+                // The chroma of 4:2:2 and 4:2:0 pictures is drawn where it
+                // sits (ImageInfo::chromaLocation). A chroma plane
+                // stretched over the picture puts each sample between its
+                // luma samples, which is right for JPEG and half a pixel
+                // to the right for everything else.
+                //
+                // A gray picture with one chroma sample raised, and two
+                // luma samples raised to find it by: the luma is drawn
+                // where it is whatever the chroma does, and says which way
+                // up the picture came back. The color is centered on the
+                // chroma sample's place, measured from the first of the
+                // luma samples it covers, as they are stored.
+                auto window = createWindow(_context);
+                auto render = Render::create(logSystem, fontSystem);
+                struct Case
+                {
+                    ImageType type;
+                    ChromaLocation location;
+                    bool mirrorY;
+                    float x;
+                    float y;
+                };
+                const std::vector<Case> cases =
+                {
+                    { ImageType::YUV_422P_U8, ChromaLocation::Left, false, 0.F, 0.F },
+                    { ImageType::YUV_422P_U8, ChromaLocation::TopLeft, false, 0.F, 0.F },
+                    { ImageType::YUV_422P_U8, ChromaLocation::Center, false, .5F, 0.F },
+                    { ImageType::YUV_420P_U8, ChromaLocation::Left, false, 0.F, .5F },
+                    { ImageType::YUV_420P_U8, ChromaLocation::Center, false, .5F, .5F },
+                    // The upper row of the two, which is the first as
+                    // stored only when the rows are stored top down.
+                    { ImageType::YUV_420P_U8, ChromaLocation::TopLeft, true, 0.F, 0.F },
+                    { ImageType::YUV_420P_U8, ChromaLocation::TopLeft, false, 0.F, 1.F },
+                    { ImageType::YUV_420SP_U8, ChromaLocation::Left, false, 0.F, .5F },
+                    { ImageType::YUV_444P_U8, ChromaLocation::Left, false, 0.F, 0.F }
+                };
+                const Size2I imageSize(16, 8);
+                const V2I markerA(4, 2);
+                const V2I markerB(10, 5);
+                const V2I chroma(3, 1);
+                for (const auto& c : cases)
+                {
+                    ImageInfo info(imageSize, c.type);
+                    info.chromaLocation = c.location;
+                    info.layout.mirror.y = c.mirrorY;
+                    auto image = Image::create(info);
+                    memset(image->getData(), 128, image->getByteCount());
+                    uint8_t* data = image->getData();
+                    data[markerA.y * imageSize.w + markerA.x] = 228;
+                    data[markerB.y * imageSize.w + markerB.x] = 228;
+                    const Size2I subsampling = getChromaSubsampling(c.type);
+                    const int chromaW = imageSize.w / subsampling.w;
+                    const size_t lumaCount = imageSize.w * imageSize.h;
+                    const bool sp = ImageType::YUV_420SP_U8 == c.type;
+                    // The Cb plane, or the Cb of the interleaved plane.
+                    data[lumaCount + (chroma.y * chromaW + chroma.x) * (sp ? 2 : 1)] = 228;
+
+                    struct Draw
+                    {
+                        int scale;
+                        ImageFilter filter;
+                    };
+                    for (const auto& d : std::vector<Draw>{
+                        { 1, ImageFilter::Linear },
+                        { 4, ImageFilter::Linear },
+                        { 4, ImageFilter::Nearest } })
+                    {
+                        const Size2I size(imageSize.w * d.scale, imageSize.h * d.scale);
+                        auto buffer = OffscreenBuffer::create(size);
+                        OffscreenBufferBinding bufferBinding(buffer);
+                        render->begin(size);
+                        render->clearViewport(Color4F(0.F, 0.F, 0.F, 1.F));
+                        ImageOptions imageOptions;
+                        imageOptions.imageFilters.minify = d.filter;
+                        imageOptions.imageFilters.magnify = d.filter;
+                        imageOptions.cache = false;
+                        render->drawImage(
+                            image,
+                            Box2F(0.F, 0.F, size.w, size.h),
+                            Color4F(1.F, 1.F, 1.F, 1.F),
+                            imageOptions);
+                        render->end();
+                        auto out = buffer->read(ImageInfo(size, ImageType::RGBA_U8));
+                        const uint8_t* px = out->getData();
+                        // Red is the luma alone, the Cr being flat, and
+                        // blue less green is the Cb alone. The picture's
+                        // left half holds the first marker and its right
+                        // half the second.
+                        const int background = px[0];
+                        const int chromaBackground = px[2] - px[1];
+                        double a[3] = { 0.0, 0.0, 0.0 };
+                        double b[3] = { 0.0, 0.0, 0.0 };
+                        double cb[3] = { 0.0, 0.0, 0.0 };
+                        for (int y = 0; y < size.h; ++y)
+                        {
+                            for (int x = 0; x < size.w; ++x)
+                            {
+                                const uint8_t* q = px + (y * size.w + x) * 4;
+                                const double luma = q[0] - background;
+                                double* m = x < 7 * d.scale ? a : b;
+                                m[0] += luma;
+                                m[1] += luma * (x + .5);
+                                m[2] += luma * (y + .5);
+                                const double v = (q[2] - q[1]) - chromaBackground;
+                                cb[0] += v;
+                                cb[1] += v * (x + .5);
+                                cb[2] += v * (y + .5);
+                            }
+                        }
+                        FTK_CHECK(a[0] > 0.0 && b[0] > 0.0 && cb[0] > 0.0);
+                        if (!(a[0] > 0.0 && b[0] > 0.0 && cb[0] > 0.0))
+                        {
+                            continue;
+                        }
+                        const double ax = a[1] / a[0];
+                        const double ay = a[2] / a[0];
+                        const double by = b[2] / b[0];
+                        // Which way the rows came back.
+                        const double down = by > ay ? 1.0 : -1.0;
+                        const double x = markerA.x + (cb[1] / cb[0] - ax) / d.scale;
+                        const double y = markerA.y + down * (cb[2] / cb[0] - ay) / d.scale;
+                        const double dx = x - chroma.x * subsampling.w;
+                        const double dy = y - chroma.y * subsampling.h;
+                        _print(Format("Chroma {0} {1} top down {2}, x{3} {4}: {5} {6}, expected {7} {8}").
+                            arg(c.type).
+                            arg(c.location).
+                            arg(c.mirrorY).
+                            arg(d.scale).
+                            arg(d.filter).
+                            arg(dx, 2).
+                            arg(dy, 2).
+                            arg(c.x, 2).
+                            arg(c.y, 2));
+                        FTK_CHECK(std::abs(dx - c.x) < .06);
+                        FTK_CHECK(std::abs(dy - c.y) < .06);
+                        if (ImageFilter::Nearest == d.filter)
+                        {
+                            // With its pixels showing, a pixel is one
+                            // color: the chroma is taken for the luma
+                            // sample, not for the point in it.
+                            bool flat = true;
+                            for (int y = 0; y < size.h; ++y)
+                            {
+                                for (int x = 0; x < size.w; ++x)
+                                {
+                                    const uint8_t* q = px + (y * size.w + x) * 4;
+                                    const uint8_t* r = px +
+                                        ((y / d.scale) * d.scale * size.w + (x / d.scale) * d.scale) * 4;
+                                    flat &= 0 == memcmp(q, r, 3);
+                                }
+                            }
+                            FTK_CHECK(flat);
+                        }
+                    }
+                }
             }
         }
     }

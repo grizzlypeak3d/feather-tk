@@ -137,9 +137,59 @@ namespace ftk
     }
 
     FTK_ENUM_IMPL(
+        ChromaLocation,
+        "Left",
+        "Center",
+        "Top Left");
+
+    FTK_ENUM_IMPL(
         VideoLevels,
         "Full Range",
         "Legal Range");
+
+    Size2I getChromaSubsampling(ImageType value)
+    {
+        Size2I out(1, 1);
+        switch (value)
+        {
+        case ImageType::YUV_420P_U8:
+        case ImageType::YUV_420P_U16:
+        case ImageType::YUV_420SP_U8:
+        case ImageType::YUV_420SP_U16:
+            out = Size2I(2, 2);
+            break;
+        case ImageType::YUV_422P_U8:
+        case ImageType::YUV_422P_U16:
+            out = Size2I(2, 1);
+            break;
+        default: break;
+        }
+        return out;
+    }
+
+    V2F getChromaOffset(const ImageInfo& info)
+    {
+        V2F out;
+        const Size2I subsampling = getChromaSubsampling(info.type);
+        if (2 == subsampling.w &&
+            info.size.w > 0 &&
+            info.chromaLocation != ChromaLocation::Center)
+        {
+            // The chroma sample is on the first luma sample of the pair as
+            // the picture reads, left to right, which is the second as it
+            // is stored when the rows are stored right to left.
+            out.x = (info.layout.mirror.x ? -.5F : .5F) / info.size.w;
+        }
+        if (2 == subsampling.h &&
+            info.size.h > 0 &&
+            ChromaLocation::TopLeft == info.chromaLocation)
+        {
+            // And on the upper row of the two, which is the first as it is
+            // stored only when the rows are stored top down.
+            out.y = (info.layout.mirror.y ? .5F : -.5F) / info.size.h;
+        }
+        return out;
+    }
 
     float getSampleScale(const ImageInfo& info)
     {

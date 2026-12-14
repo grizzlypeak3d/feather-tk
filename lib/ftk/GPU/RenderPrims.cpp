@@ -419,12 +419,28 @@ namespace ftk
                 uniforms.mirrorX = info.layout.mirror.x;
                 uniforms.scaleTaps = x.taps;
                 uniforms.sampleScale = getSampleScale(info);
+                // Each tap reads one luma sample, so the chroma is taken
+                // for the sample.
+                ImageFilters tapFilters;
+                tapFilters.minify = ImageFilter::Nearest;
+                tapFilters.magnify = ImageFilter::Nearest;
+                const V4F chromaSiting = getChromaSiting(info, tapFilters);
+                uniforms.chromaSiting[0] = chromaSiting.x;
+                uniforms.chromaSiting[1] = chromaSiting.y;
+                uniforms.chromaSiting[2] = chromaSiting.z;
+                uniforms.chromaSiting[3] = chromaSiting.w;
+                const Size2I subsampling = getChromaSubsampling(info.type);
+                const bool subsampled = subsampling.w > 1 || subsampling.h > 1;
                 SDL_GPUTextureSamplerBinding bindings[4] = {};
                 for (size_t i = 0; i < 3; ++i)
                 {
                     const auto& texture = textures[i < textures.size() ? i : 0];
                     bindings[i].texture = texture->getTexture();
-                    bindings[i].sampler = texture->getSampler();
+                    // The chroma planes of 4:2:2 and 4:2:0 are sampled
+                    // linearly whatever the filters; see getChromaSiting().
+                    bindings[i].sampler = subsampled && i > 0 ?
+                        p.sampler :
+                        texture->getSampler();
                 }
                 bindings[3].texture = x.texture->getTexture();
                 bindings[3].sampler = x.texture->getSampler();
@@ -913,15 +929,26 @@ namespace ftk
             uniforms.mirrorX = info.layout.mirror.x;
             uniforms.mirrorY = info.layout.mirror.y;
             uniforms.sampleScale = getSampleScale(info);
+            const V4F chromaSiting = getChromaSiting(info, imageOptions.imageFilters);
+            uniforms.chromaSiting[0] = chromaSiting.x;
+            uniforms.chromaSiting[1] = chromaSiting.y;
+            uniforms.chromaSiting[2] = chromaSiting.z;
+            uniforms.chromaSiting[3] = chromaSiting.w;
 
             // All three are bound whatever the image has: the shader
             // declares them, and it is the uniforms that say which are read.
+            // The chroma planes of 4:2:2 and 4:2:0 are sampled linearly
+            // whatever the filters; see getChromaSiting().
+            const Size2I subsampling = getChromaSubsampling(info.type);
+            const bool subsampled = subsampling.w > 1 || subsampling.h > 1;
             SDL_GPUTextureSamplerBinding bindings[3] = {};
             for (size_t i = 0; i < 3; ++i)
             {
                 const auto& texture = textures[i < textures.size() ? i : 0];
                 bindings[i].texture = texture->getTexture();
-                bindings[i].sampler = texture->getSampler();
+                bindings[i].sampler = subsampled && i > 0 ?
+                    p.sampler :
+                    texture->getSampler();
             }
 
             p.drawUV(

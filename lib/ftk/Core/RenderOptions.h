@@ -122,6 +122,18 @@ namespace ftk
         bool operator == (const ImageFilters&) const = default;
     };
 
+    //! Get what a renderer's shader samples the chroma planes of an image
+    //! with. The first two values are the offset from where the luma is
+    //! sampled, getChromaOffset(). The last two are the size of the luma
+    //! plane when the picture is drawn with its pixels showing (anything
+    //! but Linear to magnify), and zero otherwise: the chroma is then taken
+    //! for the luma sample each pixel shows rather than for the point in
+    //! it, so a pixel is one color across. The chroma planes are sampled
+    //! linearly either way, which is what puts the color half way between
+    //! two chroma samples on the luma sample half way between them. All
+    //! zero for types that are not subsampled.
+    FTK_CORE_API V4F getChromaSiting(const ImageInfo&, const ImageFilters&);
+
     //! Image options.
     struct FTK_CORE_API_TYPE ImageOptions
     {

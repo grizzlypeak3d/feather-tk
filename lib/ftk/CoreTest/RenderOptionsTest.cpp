@@ -53,6 +53,22 @@ namespace ftk
                 b.cache = false;
                 FTK_CHECK(a != b);
             }
+            {
+                // What a shader samples the chroma planes with: the offset,
+                // and the size of the luma plane when the picture is drawn
+                // with its pixels showing.
+                ImageInfo info(Size2I(100, 50), ImageType::YUV_422P_U8);
+                ImageFilters filters;
+                FTK_CHECK(V4F(.005F, 0.F, 0.F, 0.F) == getChromaSiting(info, filters));
+                filters.magnify = ImageFilter::Nearest;
+                FTK_CHECK(V4F(.005F, 0.F, 100.F, 50.F) == getChromaSiting(info, filters));
+                info.chromaLocation = ChromaLocation::Center;
+                FTK_CHECK(V4F(0.F, 0.F, 100.F, 50.F) == getChromaSiting(info, filters));
+                info.type = ImageType::YUV_444P_U8;
+                FTK_CHECK(V4F() == getChromaSiting(info, filters));
+                info.type = ImageType::RGBA_U8;
+                FTK_CHECK(V4F() == getChromaSiting(info, filters));
+            }
         }
     }
 }

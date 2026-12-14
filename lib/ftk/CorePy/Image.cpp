@@ -204,6 +204,9 @@ namespace ftk
 
             m.def("getYUVCoefficients", &getYUVCoefficients);
 
+            FTK_ENUM_PY(m, ChromaLocation);
+            FTK_ENUM_BIND(m, ChromaLocation);
+
             nb::class_<ImageMirror>(m, "ImageMirror")
                 .def(nb::init<>())
                 .def(nb::init<bool, bool>())
@@ -231,6 +234,7 @@ namespace ftk
                 .def_rw("pixelAspectRatio", &ImageInfo::pixelAspectRatio)
                 .def_rw("videoLevels", &ImageInfo::videoLevels)
                 .def_rw("yuvCoefficients", &ImageInfo::yuvCoefficients)
+                .def_rw("chromaLocation", &ImageInfo::chromaLocation)
                 .def_rw("depth", &ImageInfo::depth)
                 .def_rw("layout", &ImageInfo::layout)
                 .def_prop_ro("valid", &ImageInfo::isValid)

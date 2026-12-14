@@ -40,6 +40,24 @@ namespace ftk
         "Linear",
         "High Quality");
 
+    V4F getChromaSiting(const ImageInfo& info, const ImageFilters& filters)
+    {
+        V4F out;
+        const Size2I subsampling = getChromaSubsampling(info.type);
+        if (subsampling.w > 1 || subsampling.h > 1)
+        {
+            const V2F offset = getChromaOffset(info);
+            out.x = offset.x;
+            out.y = offset.y;
+            if (filters.magnify != ImageFilter::Linear)
+            {
+                out.z = info.size.w;
+                out.w = info.size.h;
+            }
+        }
+        return out;
+    }
+
     void to_json(nlohmann::json& json, const ImageFilters& in)
     {
         json["Minify"] = to_string(in.minify);

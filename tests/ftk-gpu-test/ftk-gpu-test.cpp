@@ -118,6 +118,37 @@ namespace
         return out;
     }
 
+    // Chroma in stripes a sample wide, which shows where it is drawn: half a
+    // pixel off is the difference between a stripe and the one next to it.
+    std::shared_ptr<Image> chromaStripes(int w, int h, ImageType type, ChromaLocation location)
+    {
+        ImageInfo info(w, h, type);
+        info.chromaLocation = location;
+        auto out = Image::create(info);
+        uint8_t* p = out->getData();
+        for (int y = 0; y < h; ++y)
+        {
+            for (int x = 0; x < w; ++x)
+            {
+                *p++ = static_cast<uint8_t>(96 + 64 * x / (w - 1));
+            }
+        }
+        const Size2I subsampling = getChromaSubsampling(type);
+        for (int plane = 0; plane < 2; ++plane)
+        {
+            for (int y = 0; y < h / subsampling.h; ++y)
+            {
+                for (int x = 0; x < w / subsampling.w; ++x)
+                {
+                    *p++ = plane ?
+                        static_cast<uint8_t>(y % 2 ? 208 : 48) :
+                        static_cast<uint8_t>(x % 2 ? 208 : 48);
+                }
+            }
+        }
+        return out;
+    }
+
     // Enough of a half float for the values here: positive and in range.
     uint16_t toHalf(float value)
     {
@@ -170,6 +201,7 @@ namespace
         std::shared_ptr<Image> planes;
         std::shared_ptr<Image> large;
         std::shared_ptr<Image> largeVideo;
+        std::vector<std::shared_ptr<Image> > chroma;
     };
 
     Scene createScene(const std::shared_ptr<FontSystem>& fontSystem)
@@ -206,6 +238,9 @@ namespace
         out.planes = planes(96, 64);
         out.large = gradient(640, 400, ImageType::RGBA_U8, .25F);
         out.largeVideo = yuv(640, 400);
+        out.chroma.push_back(chromaStripes(16, 8, ImageType::YUV_422P_U8, ChromaLocation::Left));
+        out.chroma.push_back(chromaStripes(16, 8, ImageType::YUV_420P_U8, ChromaLocation::TopLeft));
+        out.chroma.push_back(chromaStripes(16, 8, ImageType::YUV_420P_U8, ChromaLocation::Center));
         return out;
     }
 
@@ -282,6 +317,21 @@ namespace
         render->drawImage(scene.video, Box2F(442, 340, 96, 64), Color4F(1.F, 1.F, 1.F), red);
 
         render->drawImage(scene.planes, Box2F(442, 410, 96, 64));
+
+        // Where the chroma is drawn, for each place it can sit: at the
+        // picture's size, and enlarged with its pixels blended and showing.
+        {
+            ImageOptions pixels;
+            pixels.imageFilters.magnify = ImageFilter::Nearest;
+            int x = 20;
+            for (const auto& i : scene.chroma)
+            {
+                render->drawImage(i, Box2F(x, 410, 16, 8));
+                render->drawImage(i, Box2F(x, 424, 64, 32));
+                render->drawImage(i, Box2F(x + 70, 424, 64, 32), Color4F(1.F, 1.F, 1.F), pixels);
+                x += 140;
+            }
+        }
 
         // Reduced with the two pass resample, which is two more shaders
         // and a buffer in between.

@@ -125,6 +125,25 @@ namespace ftk
     //! Get YUV coefficients.
     FTK_CORE_API V4F getYUVCoefficients(YUVCoefficients);
 
+    //! Where the chroma samples of the 4:2:2 and 4:2:0 YUV types sit against
+    //! the luma samples.
+    enum class FTK_CORE_API_TYPE ChromaLocation
+    {
+        //! On the left luma sample of each pair across, and for 4:2:0 half
+        //! way between the two rows. What 4:2:2 video is, and 4:2:0 H.264,
+        //! HEVC and AV1 unless they say otherwise.
+        Left,
+        //! Half way between the luma samples, across and down: JPEG and
+        //! MPEG-1.
+        Center,
+        //! On the top left luma sample of each four: BT.2020 4:2:0.
+        TopLeft,
+
+        Count,
+        First = Left
+    };
+    FTK_ENUM(FTK_CORE_API, ChromaLocation);
+
     //! Image mirroring.
     struct FTK_CORE_API_TYPE ImageMirror
     {
@@ -183,6 +202,10 @@ namespace ftk
         VideoLevels     videoLevels      = VideoLevels::FullRange;
         //! The coefficients the YUV types are converted to RGB with.
         YUVCoefficients yuvCoefficients  = YUVCoefficients::REC709;
+        //! Where the chroma samples of the 4:2:2 and 4:2:0 YUV types sit.
+        //! The renderers sample the chroma planes there; see
+        //! getChromaOffset().
+        ChromaLocation  chromaLocation   = ChromaLocation::Left;
         //! The bits in each sample when fewer than the type holds: 10 or
         //! 12-bit video kept in 16-bit words with its value in the low
         //! bits, as decoders hand it over. Zero is the type's own depth.
@@ -208,6 +231,20 @@ namespace ftk
     //! the type holds (ImageInfo::depth), as 12-bit video in 16-bit words
     //! does, whose full scale is 4095 of 65535.
     FTK_CORE_API float getSampleScale(const ImageInfo&);
+
+    //! Get how many luma samples there are to a chroma sample, across and
+    //! down: two and two for the 4:2:0 types, two and one for 4:2:2, and
+    //! one and one for everything else.
+    FTK_CORE_API Size2I getChromaSubsampling(ImageType);
+
+    //! Get where the chroma planes of an image are sampled, as an offset
+    //! from the texture coordinate the luma is sampled at. A chroma plane
+    //! stretched over the picture puts each sample half way between its
+    //! luma samples, so chroma that sits on a luma sample
+    //! (ImageInfo::chromaLocation) is sampled half a luma sample further
+    //! on. The offset is in the image as it is stored, so it follows the
+    //! mirroring. Zero for types that are not subsampled.
+    FTK_CORE_API V2F getChromaOffset(const ImageInfo&);
 
     //! Get an image information label.
     FTK_CORE_API std::string getLabel(const ImageInfo&);
