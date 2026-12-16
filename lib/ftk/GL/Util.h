@@ -44,6 +44,10 @@ namespace ftk
         //! kept after the first question, as with isSoftwareRenderer().
         FTK_GL_API bool isRGBWidened();
 
+        //! Get the largest width and height a texture can have. Until a
+        //! context has been made to ask, this is what most GPUs have.
+        FTK_GL_API int getMaxTextureSize();
+
         //! Get the glReadPixels format.
         FTK_GL_API unsigned int getReadPixelsFormat(ImageType);
 

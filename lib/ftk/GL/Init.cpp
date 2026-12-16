@@ -5,6 +5,7 @@
 
 #include <ftk/GL/GL.h>
 #include <ftk/GL/System.h>
+#include <ftk/GL/Util.h>
 
 #include <ftk/Core/Context.h>
 #include <ftk/Core/Error.h>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdlib>
 #include <sstream>
 #include <stdexcept>
@@ -127,6 +129,11 @@ namespace ftk
             }
         }
 
+        namespace
+        {
+            std::atomic<int> maxTextureSize = 16384;
+        }
+
         void initGLAD()
         {
             // The functions the context has, asked of SDL by name. One
@@ -144,6 +151,17 @@ namespace ftk
             {
                 throw std::runtime_error(Format("Cannot initialize GLAD: {0}").arg(r));
             }
+            GLint value = 0;
+            glGetIntegerv(GL_MAX_TEXTURE_SIZE, &value);
+            if (value > 0)
+            {
+                maxTextureSize = value;
+            }
+        }
+
+        int getMaxTextureSize()
+        {
+            return maxTextureSize;
         }
     }
 }

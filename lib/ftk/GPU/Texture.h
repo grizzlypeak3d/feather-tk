@@ -22,6 +22,9 @@ namespace ftk
     {
         class System;
 
+        //! Get the largest width and height a texture can have.
+        FTK_GPU_API int getMaxTextureSize();
+
         //! Get whether an image type can be held in a texture. The types
         //! in planes are drawn from a texture for each plane, so they are
         //! not asked about here.

@@ -3,6 +3,11 @@
 
 #include <ftk/Core/IRender.h>
 
+#include <ftk/Core/Format.h>
+#include <ftk/Core/LogSystem.h>
+
+#include <algorithm>
+
 namespace ftk
 {
     void IRender::_init(
@@ -79,6 +84,27 @@ namespace ftk
             Box2F(rect.min.x, rect.min.y, rect.w(), rect.h()),
             color,
             options);
+    }
+
+    bool IRender::_checkSize(const Size2I& size, int max)
+    {
+        if (std::max(size.w, size.h) <= max)
+        {
+            return true;
+        }
+        if (std::find(_sizesLogged.begin(), _sizesLogged.end(), size) == _sizesLogged.end())
+        {
+            _sizesLogged.push_back(size);
+            if (auto logSystem = _logSystem.lock())
+            {
+                logSystem->print(
+                    "ftk::IRender",
+                    Format("Cannot draw {0}x{1}: the GPU's maximum is {2}").
+                        arg(size.w).arg(size.h).arg(max),
+                    LogType::Error);
+            }
+        }
+        return false;
     }
 
     IRenderFactory::~IRenderFactory()

@@ -797,7 +797,7 @@ namespace ftk
             FTK_P();
 
             const auto& info = image->getInfo();
-            if (!info.isValid())
+            if (!info.isValid() || !_checkSize(info.size, getMaxTextureSize()))
                 return;
 
             std::vector<std::shared_ptr<Texture> > textures;

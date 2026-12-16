@@ -10,6 +10,7 @@
 #include <ftk/GL/Texture.h>
 
 #include <ftk/Core/Error.h>
+#include <ftk/Core/Format.h>
 #include <ftk/Core/String.h>
 
 #include <algorithm>
@@ -257,6 +258,12 @@ namespace ftk
             if (!p.info.isValid())
             {
                 throw std::runtime_error("Invalid offscreen buffer");
+            }
+            if (std::max(p.info.size.w, p.info.size.h) > getMaxTextureSize())
+            {
+                throw std::runtime_error(Format(
+                    "Cannot create an offscreen buffer: {0}x{1} is larger than the GPU's maximum of {2}").
+                    arg(p.info.size.w).arg(p.info.size.h).arg(getMaxTextureSize()));
             }
 
             GLenum target = GL_TEXTURE_2D;
