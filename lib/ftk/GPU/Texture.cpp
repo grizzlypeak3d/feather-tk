@@ -201,6 +201,14 @@ namespace ftk
             }
         }
 
+        int getMaxTextureSize()
+        {
+            // SDL does not say what the device's is. Every GPU Metal runs on
+            // here has this one, and so do desktop GPUs with Vulkan, or a
+            // larger one.
+            return 16384;
+        }
+
         bool isTextureSupported(ImageType value)
         {
             return getFormat(value) != SDL_GPU_TEXTUREFORMAT_INVALID;
@@ -253,6 +261,13 @@ namespace ftk
             if (SDL_GPU_TEXTUREFORMAT_INVALID == format || !info.isValid())
             {
                 throw std::runtime_error(Format("Cannot create a texture: {0}").arg(getLabel(info)));
+            }
+            // Refused here: asked for one, Metal ends the program.
+            if (std::max(info.size.w, info.size.h) > getMaxTextureSize())
+            {
+                throw std::runtime_error(Format(
+                    "Cannot create a texture: {0}x{1} is larger than the GPU's maximum of {2}").
+                    arg(info.size.w).arg(info.size.h).arg(getMaxTextureSize()));
             }
             if (getHalfFormat(format) != SDL_GPU_TEXTUREFORMAT_INVALID && !hasUNorm16(device))
             {

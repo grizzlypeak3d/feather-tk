@@ -4,12 +4,14 @@
 #include <ftk/GPU/OffscreenBuffer.h>
 
 #include <ftk/GPU/System.h>
+#include <ftk/GPU/Texture.h>
 
 #include <ftk/Core/Format.h>
 #include <ftk/Core/Memory.h>
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <stdexcept>
@@ -89,6 +91,13 @@ namespace ftk
             if (!size.isValid())
             {
                 throw std::runtime_error("Invalid offscreen buffer");
+            }
+            // Refused here: asked for one, Metal ends the program.
+            if (std::max(size.w, size.h) > getMaxTextureSize())
+            {
+                throw std::runtime_error(Format(
+                    "Cannot create an offscreen buffer: {0}x{1} is larger than the GPU's maximum of {2}").
+                    arg(size.w).arg(size.h).arg(getMaxTextureSize()));
             }
             SDL_GPUTextureCreateInfo info = {};
             info.type = SDL_GPU_TEXTURETYPE_2D;

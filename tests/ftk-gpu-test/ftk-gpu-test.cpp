@@ -688,6 +688,45 @@ namespace
         return out;
     }
 
+    // What is larger than a texture can be is refused, or not drawn, where
+    // Metal would end the program. What is drawn after it still is.
+    bool large(const std::shared_ptr<gpu::System>& system)
+    {
+        const Size2I size(gpu::getMaxTextureSize() + 1, 4);
+        int refused = 0;
+        try
+        {
+            gpu::OffscreenBuffer::create(system, size);
+        }
+        catch (const std::exception&)
+        {
+            ++refused;
+        }
+        try
+        {
+            gpu::Texture::create(system, ImageInfo(size, ImageType::L_U8));
+        }
+        catch (const std::exception&)
+        {
+            ++refused;
+        }
+
+        auto image = Image::create(size, ImageType::L_U8);
+        std::memset(image->getData(), 255, image->getByteCount());
+        auto buffer = gpu::OffscreenBuffer::create(system, Size2I(16, 16), gpu::BufferType::RGBA_U8);
+        auto render = gpu::Render::create(system, nullptr, nullptr);
+        render->setTarget(buffer);
+        render->begin(buffer->getSize());
+        render->drawImage(image, Box2F(0, 0, 16, 16));
+        render->drawRect(Box2F(8, 0, 8, 16), Color4F(1.F, 0.F, 0.F));
+        render->end();
+        const Color4F left = buffer->getPixel(V2I(4, 8));
+        const Color4F right = buffer->getPixel(V2I(12, 8));
+        const bool out = 2 == refused && left.r < .01F && right.r > .99F;
+        std::cout << "Larger than a texture: " << (out ? "refused" : "not refused") << std::endl;
+        return out;
+    }
+
     // More images in one pass than the texture cache holds: each has to
     // come out as itself. A draw is kept until the pass is written, and
     // the cache lets go of a texture as soon as another needs the room, so
@@ -1099,6 +1138,7 @@ int main(int argc, char** argv)
         const bool presentOK =
             glsl() &&
             invalid(context->getSystem<gpu::System>()) &&
+            large(context->getSystem<gpu::System>()) &&
             eviction(context->getSystem<gpu::System>()) &&
             pool(context->getSystem<gpu::System>()) &&
             readback(context->getSystem<gpu::System>()) &&

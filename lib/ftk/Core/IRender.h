@@ -12,6 +12,7 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace ftk
 {
@@ -215,7 +216,13 @@ namespace ftk
         FTK_CORE_API virtual RenderDiag getDiag() const = 0;
 
     protected:
+        //! Get whether a size is one the GPU can hold. The first time one
+        //! is not it is logged, and not each time it would have been
+        //! drawn.
+        FTK_CORE_API bool _checkSize(const Size2I&, int max);
+
         std::weak_ptr<LogSystem> _logSystem;
+        std::vector<Size2I> _sizesLogged;
         std::weak_ptr<FontSystem> _fontSystem;
     };
 
