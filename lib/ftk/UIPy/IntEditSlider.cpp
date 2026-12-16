@@ -48,6 +48,8 @@ namespace ftk
                 .def_prop_rw("defaultValue", &IntEditSlider::getDefault, &IntEditSlider::setDefault)
                 .def("getModel", &IntEditSlider::getModel)
                 .def("setPressedCallback", &IntEditSlider::setPressedCallback)
+                .def_prop_rw("sliderOptional", &IntEditSlider::isSliderOptional, &IntEditSlider::setSliderOptional)
+                .def_prop_rw("popupButton", &IntEditSlider::hasPopupButton, &IntEditSlider::setPopupButton)
                 .def_prop_rw("font", &IntEditSlider::getFont, &IntEditSlider::setFont);
         }
     }

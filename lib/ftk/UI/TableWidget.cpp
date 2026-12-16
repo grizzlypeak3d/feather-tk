@@ -4,6 +4,7 @@
 #include <ftk/UI/TableWidget.h>
 
 #include <ftk/UI/DrawUtil.h>
+#include <ftk/UI/Label.h>
 #include <ftk/UI/ScrollWidget.h>
 
 #include <optional>
@@ -41,6 +42,7 @@ namespace ftk
         std::vector<TableRow> rows;
         int columnCount = 0;
         std::vector<bool> columnStretch;
+        int columnElide = -1;
         TableIndex current;
         TableIndex hover;
         std::function<void(const TableIndex&)> callback;
@@ -71,6 +73,8 @@ namespace ftk
             int rowHeight = 0;
             bool flush = false;
             std::vector<int> columnWidths;
+            // The least the elided column can be.
+            int elideWidth = 0;
             Size2I sizeHint;
         };
         SizeData size;
@@ -174,6 +178,22 @@ namespace ftk
         }
         p.columnStretch[column] = value;
         p.geom.init = true;
+        setSizeUpdate();
+        setDrawUpdate();
+    }
+
+    int TableWidget::getColumnElide() const
+    {
+        return _p->columnElide;
+    }
+
+    void TableWidget::setColumnElide(int value)
+    {
+        FTK_P();
+        if (value == p.columnElide)
+            return;
+        p.columnElide = value;
+        p.size.init = true;
         setSizeUpdate();
         setDrawUpdate();
     }
@@ -460,7 +480,13 @@ namespace ftk
             {
                 p.size.columnWidths[i] +=
                     (cellMargin + p.size.pad) * (0 == i && p.size.flush ? 1 : 2);
-                p.size.sizeHint.w += p.size.columnWidths[i];
+                int w = p.size.columnWidths[i];
+                if (static_cast<int>(i) == p.columnElide)
+                {
+                    w = std::min(w, getCharsWidth(event.fontSystem, p.size.fontInfo, 20));
+                    p.size.elideWidth = w;
+                }
+                p.size.sizeHint.w += w;
             }
             p.size.sizeHint.w = std::max(
                 p.size.sizeHint.w,
@@ -579,8 +605,21 @@ namespace ftk
                 {
                     if (glyphs[j].empty())
                     {
+                        std::string text = cell.text;
+                        if (static_cast<int>(j) == p.columnElide &&
+                            !row.heading &&
+                            p.geom.columnW[j] < p.size.columnWidths[j])
+                        {
+                            text = elideToWidth(
+                                event.fontSystem,
+                                text,
+                                p.size.fontInfo,
+                                p.geom.columnW[j] -
+                                    (textOffset + p.size.pad) *
+                                    (0 == j && p.size.flush ? 1 : 2));
+                        }
                         glyphs[j] = event.fontSystem->getGlyphs(
-                            cell.text,
+                            text,
                             row.heading ? p.size.headingFontInfo : p.size.fontInfo);
                     }
                     event.render->drawText(
@@ -873,6 +912,12 @@ namespace ftk
             }
         }
         const int spare = std::max(0, g.w() - width);
+        const int elided =
+            p.columnElide >= 0 && p.columnElide < p.columnCount && width > g.w() ?
+            std::max(
+                p.size.elideWidth,
+                p.size.columnWidths[p.columnElide] - (width - g.w())) :
+            -1;
         const int total = stretchWidth + spare;
         const auto filled = [&p, this](int level)
             {
@@ -899,12 +944,15 @@ namespace ftk
                 high = mid - 1;
             }
         }
+        const auto columnW = p.geom.columnW;
         p.geom.columnX.resize(p.columnCount);
         p.geom.columnW.resize(p.columnCount);
         int x = g.min.x;
         for (int i = 0; i < p.columnCount; ++i)
         {
-            int w = p.size.columnWidths[i];
+            int w = i == p.columnElide && elided >= 0 ?
+                elided :
+                p.size.columnWidths[i];
             if (getColumnStretch(i))
             {
                 w = std::max(w, level);
@@ -917,6 +965,12 @@ namespace ftk
             p.geom.columnX[i] = x;
             p.geom.columnW[i] = w;
             x += w;
+        }
+
+        if (p.columnElide >= 0 && columnW != p.geom.columnW)
+        {
+            // What is elided has changed.
+            p.draw.reset();
         }
 
         p.geom.rowY.resize(p.rows.size());

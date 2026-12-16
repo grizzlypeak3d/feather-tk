@@ -73,7 +73,9 @@ namespace ftk
         //! Get the formatting text.
         FTK_UI_API const std::string& getFormat() const;
 
-        //! Set the formatting text.
+        //! Set the formatting text, which is what the widget asks for the
+        //! width of. Without one it asks for twenty characters, or for
+        //! twelve when it is expanding and is given what room there is.
         FTK_UI_API void setFormat(const std::string&);
 
         //! Get the placeholder text.

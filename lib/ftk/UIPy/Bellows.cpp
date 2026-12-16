@@ -44,6 +44,7 @@ namespace ftk
                 .def_prop_rw("open", &Bellows::isOpen, &Bellows::setOpen)
                 .def_prop_rw("checkWidget", &Bellows::getCheckWidget, &Bellows::setCheckWidget)
                 .def_prop_rw("toolWidget", &Bellows::getToolWidget, &Bellows::setToolWidget)
+                .def_prop_rw("valueWidget", &Bellows::getValueWidget, &Bellows::setValueWidget)
                 .def("setOpenCallback", &Bellows::setOpenCallback);
         }
     }

@@ -476,4 +476,109 @@ namespace ftk
 
         return out;
     }
+
+    namespace
+    {
+        const std::string ellipsis = "...";
+
+        //! The longest elision of a line that fits the width: the most
+        //! characters kept, from whichever end the mode says, around an
+        //! ellipsis. Measured in the font, since characters are not all as
+        //! wide, and cut on code point boundaries so none is split.
+        std::string elideLineToWidth(
+            const std::shared_ptr<FontSystem>& fontSystem,
+            const std::string& text,
+            const FontInfo& fontInfo,
+            int width,
+            ElideMode mode)
+        {
+            std::vector<size_t> bounds;
+            for (size_t i = 0; i < text.size();)
+            {
+                bounds.push_back(i);
+                const size_t next = utf8Next(text, i);
+                if (next <= i)
+                {
+                    break;
+                }
+                i = next;
+            }
+            bounds.push_back(text.size());
+            const size_t count = bounds.size() - 1;
+
+            const auto candidate = [&](size_t n)
+            {
+                switch (mode)
+                {
+                case ElideMode::Left:
+                    return ellipsis + text.substr(bounds[count - n]);
+                case ElideMode::Middle:
+                {
+                    // The odd character, if there is one, goes to the
+                    // beginning, as ftk::elide() does.
+                    const size_t head = n - n / 2;
+                    const size_t tail = n / 2;
+                    return text.substr(0, bounds[head]) + ellipsis +
+                        text.substr(bounds[count - tail]);
+                }
+                case ElideMode::Right:
+                default:
+                    return text.substr(0, bounds[n]) + ellipsis;
+                }
+            };
+
+            // Widths only grow with more characters kept, so the most that
+            // fit can be searched for rather than tried one at a time.
+            size_t lo = 0;
+            size_t hi = count > 0 ? count - 1 : 0;
+            std::string out = ellipsis;
+            while (lo <= hi)
+            {
+                const size_t mid = lo + (hi - lo) / 2;
+                std::string s = candidate(mid);
+                if (fontSystem->getSize(s, fontInfo).w <= width)
+                {
+                    out = std::move(s);
+                    lo = mid + 1;
+                }
+                else
+                {
+                    if (0 == mid)
+                    {
+                        break;
+                    }
+                    hi = mid - 1;
+                }
+            }
+            return out;
+        }
+    }
+
+    std::string elideToWidth(
+        const std::shared_ptr<FontSystem>& fontSystem,
+        const std::string& text,
+        const FontInfo& fontInfo,
+        int width,
+        ElideMode mode)
+    {
+        std::string out;
+        size_t begin = 0;
+        while (true)
+        {
+            size_t end = text.find('\n', begin);
+            const std::string line = text.substr(
+                begin,
+                std::string::npos == end ? std::string::npos : end - begin);
+            out += fontSystem->getSize(line, fontInfo).w > width ?
+                elideLineToWidth(fontSystem, line, fontInfo, width, mode) :
+                line;
+            if (std::string::npos == end)
+            {
+                break;
+            }
+            out += '\n';
+            begin = end + 1;
+        }
+        return out;
+    }
 }

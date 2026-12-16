@@ -45,6 +45,8 @@ namespace ftk
             FontMetrics fontMetrics;
             Size2I textSize;
             Size2I sizeHint;
+            // How much narrower than that an expanding box can be.
+            int expandingWidth = 0;
         };
         SizeData size;
 
@@ -214,7 +216,13 @@ namespace ftk
 
     Size2I ComboBox::getSizeHint() const
     {
-        return _p->size.sizeHint;
+        FTK_P();
+        Size2I out = p.size.sizeHint;
+        if (Stretch::Expanding == getHStretch())
+        {
+            out.w -= p.size.expandingWidth;
+        }
+        return out;
     }
 
     void ComboBox::setGeometry(const Box2I& value)
@@ -254,6 +262,7 @@ namespace ftk
             p.size.fontInfo = event.style->getFont(p.font, event.displayScale);
             p.size.fontMetrics = event.fontSystem->getMetrics(p.size.fontInfo);
             p.size.textSize = Size2I();
+            int expandingWidth = 0;
             for (const auto& i : p.items)
             {
                 if (!i.text.empty())
@@ -263,8 +272,19 @@ namespace ftk
                         p.size.fontInfo);
                     p.size.textSize.w = std::max(p.size.textSize.w, textSize.w);
                     p.size.textSize.h = std::max(p.size.textSize.h, textSize.h);
+                    if (0 == p.elide)
+                    {
+                        expandingWidth = std::max(
+                            expandingWidth,
+                            event.fontSystem->getSize(
+                                elide(i.text, expandingElide, p.elideMode),
+                                p.size.fontInfo).w);
+                    }
                 }
             }
+            p.size.expandingWidth = 0 == p.elide ?
+                std::max(0, p.size.textSize.w - expandingWidth) :
+                0;
             p.draw.reset();
         }
 
@@ -379,8 +399,12 @@ namespace ftk
         {
             if (p.draw->glyphs.empty())
             {
+                const int width =
+                    p.draw->inside.x() + p.draw->inside.w() -
+                    (p.arrowIconImage ? p.arrowIconImage->getWidth() : 0) -
+                    p.size.pad * 2 - x;
                 p.draw->glyphs = event.fontSystem->getGlyphs(
-                    p.elide > 0 ? elide(p.text, p.elide, p.elideMode) : p.text,
+                    elideToWidth(event.fontSystem, p.text, p.size.fontInfo, width, p.elideMode),
                     p.size.fontInfo);
             }
             event.render->drawText(

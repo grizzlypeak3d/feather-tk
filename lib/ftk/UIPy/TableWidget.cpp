@@ -64,6 +64,7 @@ namespace ftk
                     nb::arg("parent") = nullptr)
                 .def_prop_rw("rows", &TableWidget::getRows, &TableWidget::setRows)
                 .def_prop_ro("columnCount", &TableWidget::getColumnCount)
+                .def_prop_rw("columnElide", &TableWidget::getColumnElide, &TableWidget::setColumnElide)
                 .def("getColumnStretch", &TableWidget::getColumnStretch, nb::arg("column"))
                 .def(
                     "setColumnStretch",

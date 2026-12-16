@@ -75,6 +75,24 @@ namespace ftk
         void DrawUtilTest::run()
         {
             {
+                auto fontSystem = _context->getSystem<FontSystem>();
+                const FontInfo font;
+                const std::string text = "ShowA_CameraLog_to_Rec709_v012.cube";
+                const int full = fontSystem->getSize(text, font).w;
+                FTK_CHECK(text == elideToWidth(fontSystem, text, font, full));
+                for (const auto mode : { ElideMode::Left, ElideMode::Middle, ElideMode::Right })
+                {
+                    const std::string s = elideToWidth(fontSystem, text, font, full / 2, mode);
+                    FTK_CHECK(s.size() < text.size());
+                    FTK_CHECK(s.find("...") != std::string::npos);
+                    FTK_CHECK(fontSystem->getSize(s, font).w <= full / 2);
+                }
+                const std::string s = elideToWidth(
+                    fontSystem, text, font, full / 2, ElideMode::Middle);
+                FTK_CHECK(0 == s.find("Sho"));
+                FTK_CHECK(".cube" == s.substr(s.size() - 5));
+            }
+            {
                 std::vector<std::string> argv;
                 argv.push_back("DrawUtilTest");
                 auto app = App::create(

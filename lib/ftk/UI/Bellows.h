@@ -74,6 +74,15 @@ namespace ftk
         //! at the right of the header.
         FTK_UI_API void setToolWidget(const std::shared_ptr<IWidget>&);
 
+        //! Get the value widget.
+        FTK_UI_API const std::shared_ptr<IWidget>& getValueWidget() const;
+
+        //! Set the value widget: a label beside the title saying what the
+        //! bellows holds, so that it reads without being opened. It has the
+        //! rest of the header's width and asks for none, so it should elide.
+        //! The titles and the values of bellows one above the other line up,
+        //! with or without a check widget.
+        FTK_UI_API void setValueWidget(const std::shared_ptr<IWidget>&);
 
     private:
         FTK_PRIVATE();

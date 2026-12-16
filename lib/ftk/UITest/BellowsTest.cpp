@@ -88,6 +88,59 @@ namespace ftk
                 bellows->show();
                 app->tick();
             }
+
+            // The values of a stack of bellows line up, with and without a
+            // check widget, take the rest of the header, and leave it the
+            // clicks.
+            {
+                std::vector<std::string> argv;
+                argv.push_back("BellowsTest");
+                auto app = App::create(
+                    _context,
+                    argv,
+                    "BellowsTest",
+                    "Bellows test.");
+                auto window = Window::create(_context, app, "BellowsTest");
+                auto layout = VerticalLayout::create(_context, window);
+                auto a = Bellows::create(_context, "A", layout);
+                a->setWidget(Label::create(_context, "Widget"));
+                a->setCheckWidget(CheckBox::create(_context));
+                auto b = Bellows::create(_context, "Longer", layout);
+                b->setWidget(Label::create(_context, "Widget"));
+                auto aValue = Label::create(_context, "Value");
+                auto bValue = Label::create(_context, "A value that is a good deal longer");
+                bValue->setElide(true);
+                a->setValueWidget(aValue);
+                a->setValueWidget(aValue);
+                b->setValueWidget(bValue);
+                FTK_CHECK(aValue == a->getValueWidget());
+                window->show();
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(aValue->getGeometry().x() == bValue->getGeometry().x());
+                FTK_CHECK(
+                    bValue->getGeometry().max.x ==
+                    bValue->getParent()->getGeometry().max.x);
+
+                window->layout(Size2I(640, 480));
+                app->tick();
+
+                // A value does not set how narrow the bellows can be.
+                const int width = b->getSizeHint().w;
+                bValue->setElide(false);
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(width == b->getSizeHint().w);
+
+                FTK_CHECK(!b->isOpen());
+                window->click(center(bValue->getGeometry()));
+                app->tick();
+                FTK_CHECK(b->isOpen());
+
+                b->setValueWidget(nullptr);
+                FTK_CHECK(!b->getValueWidget());
+                app->tick();
+            }
         }
     }
 }

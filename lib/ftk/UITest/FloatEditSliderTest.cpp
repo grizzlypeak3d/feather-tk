@@ -68,7 +68,63 @@ namespace ftk
                 FTK_CHECK(FontType::Regular == slider->getFont());
                 slider->setFont(FontType::Mono);
             }
+
+            // The slider gives way to the edit where there is no room for
+            // one, unless it is asked to stay.
+            {
+                std::vector<std::string> argv;
+                argv.push_back("FloatEditSliderTest");
+                auto app = App::create(
+                    _context,
+                    argv,
+                    "FloatEditSliderTest",
+                    "Edit slider test.");
+                auto window = Window::create(_context, app, "FloatEditSliderTest");
+                auto layout = VerticalLayout::create(_context, window);
+                auto slider = FloatEditSlider::create(_context, layout);
+                slider->setDefault(0);
+                window->show();
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(slider->isSliderOptional());
+                FTK_CHECK(slider->hasPopupButton());
+                const auto visible =
+                    [slider]
+                    {
+                        int out = 0;
+                        for (const auto& i : slider->getChildren().front()->getChildren())
+                        {
+                            out += i->isVisible(false) ? 1 : 0;
+                        }
+                        return out;
+                    };
+                FTK_CHECK(3 == visible());
+                const int width = slider->getSizeHint().w;
+                window->layout(Size2I(width, 480));
+                app->tick();
+                FTK_CHECK(2 == visible());
+                // The same without it, so that it does not come and go.
+                FTK_CHECK(width == slider->getSizeHint().w);
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(3 == visible());
+
+                slider->setSliderOptional(false);
+                slider->setSliderOptional(false);
+                FTK_CHECK(!slider->isSliderOptional());
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(slider->getSizeHint().w > width);
+                window->layout(Size2I(width, 480));
+                app->tick();
+                FTK_CHECK(3 == visible());
+
+                slider->setPopupButton(false);
+                FTK_CHECK(!slider->hasPopupButton());
+                FTK_CHECK(2 == visible());
+                slider->setPopupButton(true);
+                FTK_CHECK(3 == visible());
+            }
         }
     }
 }
-

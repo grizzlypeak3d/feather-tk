@@ -6,6 +6,7 @@
 #include <ftk/UI/App.h>
 #include <ftk/UI/Label.h>
 #include <ftk/UI/LineEdit.h>
+#include <ftk/UI/RowLayout.h>
 #include <ftk/UI/TableWidget.h>
 #include <ftk/UI/Window.h>
 
@@ -30,6 +31,56 @@ namespace ftk
 
         void TableWidgetTest::run()
         {
+            // A column that is elided gives up its width before the others
+            // do, down to a point, and has it back when there is room.
+            {
+                std::vector<std::string> argv;
+                argv.push_back("TableWidgetTest");
+                auto app = App::create(
+                    _context,
+                    argv,
+                    "TableWidgetTest",
+                    "Table widget test.");
+                auto window = Window::create(_context, app, "TableWidgetTest");
+                auto layout = VerticalLayout::create(_context, window);
+                auto table = TableWidget::create(_context, layout);
+                table->setRows({
+                    TableRow({
+                        TableCell("A name that is a good deal longer than the others are"),
+                        TableCell("Value", true) }) });
+                table->setColumnStretch(1, true);
+                window->show();
+                window->layout(Size2I(1280, 960));
+                app->tick();
+                const int full = table->getSizeHint().w;
+                const int name = table->getCellRect(TableIndex(0, 0)).w();
+                const int value = full - name;
+
+                FTK_CHECK(-1 == table->getColumnElide());
+                table->setColumnElide(0);
+                table->setColumnElide(0);
+                FTK_CHECK(0 == table->getColumnElide());
+                window->layout(Size2I(1280, 960));
+                app->tick();
+                const int least = table->getSizeHint().w;
+                FTK_CHECK(least < full);
+                FTK_CHECK(name == table->getCellRect(TableIndex(0, 0)).w());
+
+                window->layout(Size2I(full - 10, 960));
+                app->tick();
+                FTK_CHECK(name - 10 == table->getCellRect(TableIndex(0, 0)).w());
+                FTK_CHECK(value == table->getCellRect(TableIndex(0, 1)).w());
+                window->layout(Size2I(least, 960));
+                app->tick();
+                FTK_CHECK(least - value == table->getCellRect(TableIndex(0, 0)).w());
+                FTK_CHECK(
+                    table->getCellRect(TableIndex(0, 1)).max.x <=
+                    table->getGeometry().max.x);
+                window->layout(Size2I(full, 960));
+                app->tick();
+                FTK_CHECK(name == table->getCellRect(TableIndex(0, 0)).w());
+            }
+
             {
                 const TableCell cell("Text", true, ColorRole::Red);
                 FTK_CHECK("Text" == cell.text);

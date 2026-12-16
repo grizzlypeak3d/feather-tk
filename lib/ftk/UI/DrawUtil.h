@@ -5,8 +5,10 @@
 
 #include <ftk/UI/Export.h>
 #include <ftk/Core/Color.h>
+#include <ftk/Core/FontSystem.h>
 #include <ftk/Core/Image.h>
 #include <ftk/Core/Mesh.h>
+#include <ftk/Core/String.h>
 
 #include <array>
 
@@ -66,6 +68,16 @@ namespace ftk
         int cornerRadius,
         const float alpha = .2F,
         size_t resolution = 16);
-        
+
+    //! Elide text to a width in pixels, keeping the end of it the mode
+    //! says. It is measured in its font, and a character is never split.
+    //! Each line that does not fit is elided on its own.
+    FTK_UI_API std::string elideToWidth(
+        const std::shared_ptr<FontSystem>&,
+        const std::string&,
+        const FontInfo&,
+        int width,
+        ElideMode = ElideMode::Right);
+
     ///@}
 }

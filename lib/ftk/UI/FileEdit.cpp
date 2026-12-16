@@ -60,7 +60,9 @@ namespace ftk
         // shows a name until it is being edited, and thirty of the widest
         // character made every form holding one wider than its other
         // fields asked for.
-        p.lineEdit->setFormat(std::string(20, '0'));
+        // The least it can be: it expands, and a path is seldom seen whole
+        // anyway.
+        p.lineEdit->setFormat(std::string(14, '0'));
         p.lineEdit->setHStretch(Stretch::Expanding);
 
         p.browseButton = ToolButton::create(context);

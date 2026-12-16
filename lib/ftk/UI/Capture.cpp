@@ -161,6 +161,38 @@ namespace ftk
             return nullptr;
         }
 
+        //! What makes a widget as wide as it is: its widest child, and so
+        //! on down, with their widths in points.
+        std::string widestPath(
+            const std::shared_ptr<IWidget>& widget,
+            float scale)
+        {
+            std::string out;
+            for (auto i = widget; i;)
+            {
+                std::shared_ptr<IWidget> widest;
+                for (const auto& child : i->getChildren())
+                {
+                    if (child->isVisible(false) &&
+                        (!widest || child->getSizeHint().w > widest->getSizeHint().w))
+                    {
+                        widest = child;
+                    }
+                }
+                i = widest;
+                if (i)
+                {
+                    out += " > " + i->getObjectName() + " " +
+                        std::to_string(static_cast<int>(i->getSizeHint().w / scale));
+                    if (i->getChildren().empty())
+                    {
+                        out += " \"" + widgetText(i, false) + "\"";
+                    }
+                }
+            }
+            return out;
+        }
+
         int parseModifiers(const nlohmann::json& step)
         {
             int out = 0;
@@ -908,6 +940,8 @@ namespace ftk
         // text, a combo box's current item, a button's label or icon, or
         // for a container what its children show joined with spaces);
         // "contains" matches a part of it. Several may be given at once.
+        // "maxWidth" is the most the widget may ask for, in points: how
+        // narrow it can be made.
         // A tag with no widget at all counts as not visible, since the
         // widget a tool creates on demand does not exist before the tool
         // is opened; any other expectation of it fails.
@@ -935,7 +969,7 @@ namespace ftk
             }
         }
         bool checked = false;
-        for (const auto& key : { "checked", "enabled", "text", "contains" })
+        for (const auto& key : { "checked", "enabled", "text", "contains", "maxWidth" })
         {
             checked = checked || step.contains(key);
         }
@@ -970,6 +1004,19 @@ namespace ftk
             if (expected != actual)
             {
                 _fail(prefix + (actual ? "enabled" : "not enabled"));
+            }
+        }
+        if (step.contains("maxWidth"))
+        {
+            const auto window = widget->getWindow();
+            const float scale = window ? window->getDisplayScale() : 1.F;
+            const int expected = step.at("maxWidth").get<int>();
+            const int actual = std::ceil(widget->getSizeHint().w / scale);
+            if (actual > expected)
+            {
+                _fail(
+                    prefix + std::to_string(actual) + " points wide, more than " +
+                    std::to_string(expected) + ":" + widestPath(widget, scale));
             }
         }
         if (step.contains("text") || step.contains("contains"))

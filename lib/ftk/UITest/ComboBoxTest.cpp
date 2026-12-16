@@ -102,6 +102,59 @@ namespace ftk
                 app->tick();
             }
 
+            // An expanding box does not ask for the whole of a long item;
+            // others do, and either way the item is elided to the box.
+            {
+                std::vector<std::string> argv;
+                argv.push_back("ComboBoxTest");
+                auto app = App::create(
+                    _context,
+                    argv,
+                    "ComboBoxTest",
+                    "Combo box test.");
+                auto window = Window::create(_context, app, "ComboBoxTest");
+                auto layout = VerticalLayout::create(_context, window);
+                const std::string text = "An item that is a good deal longer than the others";
+                auto combo = ComboBox::create(
+                    _context,
+                    std::vector<std::string>({ "One", text }),
+                    layout);
+                combo->setCurrentIndex(1);
+                window->show();
+                window->layout(Size2I(640, 480));
+                app->tick();
+                const int full = combo->getSizeHint().w;
+                combo->setHStretch(Stretch::Expanding);
+                window->layout(Size2I(640, 480));
+                app->tick();
+                const int expanding = combo->getSizeHint().w;
+                FTK_CHECK(expanding < full);
+                window->layout(Size2I(expanding, 480));
+                app->tick();
+                combo->setHStretch(Stretch::Fixed);
+                FTK_CHECK(full == combo->getSizeHint().w);
+
+                // The characters asked for, whichever it is.
+                combo->setElide(6, ElideMode::Middle);
+                FTK_CHECK(6 == combo->getElide());
+                FTK_CHECK(ElideMode::Middle == combo->getElideMode());
+                window->layout(Size2I(640, 480));
+                app->tick();
+                const int elided = combo->getSizeHint().w;
+                FTK_CHECK(elided < expanding);
+                combo->setHStretch(Stretch::Expanding);
+                FTK_CHECK(elided == combo->getSizeHint().w);
+
+                // Short items are asked for whole.
+                combo->setElide(0);
+                combo->setItems(std::vector<std::string>({ "One", "Two" }));
+                window->layout(Size2I(640, 480));
+                app->tick();
+                const int fit = combo->getSizeHint().w;
+                combo->setHStretch(Stretch::Fixed);
+                FTK_CHECK(fit == combo->getSizeHint().w);
+            }
+
             // A clicked combo box takes the key focus, and the focus used to
             // stay parked there -- invisibly, since the focus only draws for
             // the keyboard -- answering every arrow key meant for whatever

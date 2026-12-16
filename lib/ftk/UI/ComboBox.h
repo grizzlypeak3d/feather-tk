@@ -80,19 +80,25 @@ namespace ftk
         //! Set the current item callback.
         FTK_UI_API void setItemCallback(const std::function<void(const ComboBoxItem&)>&);
 
-        //! Get the number of characters shown when the box is closed.
+        //! Get the number of characters the box asks for room for.
         FTK_UI_API size_t getElide() const;
 
         //! Get which end of an elided item is kept.
         FTK_UI_API ElideMode getElideMode() const;
 
-        //! Set the number of characters shown when the box is closed, and
-        //! which end of a longer item to keep. Zero, the default, shows the
-        //! whole of the longest item, which is what makes the box as wide as
-        //! its longest item however short the current one is. The menu is
-        //! never elided, so the whole of each item can still be read when
-        //! choosing.
+        //! Set the number of characters the box asks for room for, and
+        //! which end of a longer item to keep. The item is elided to the
+        //! width the box is given, so more of it shows where there is room.
+        //!
+        //! Zero, the default, asks for the whole of the longest item, or for
+        //! an expanding box no more than expandingElide characters: it is
+        //! given what room there is, and one long item does not set how
+        //! narrow everything around it can be. The menu is never elided, so
+        //! the whole of each item can still be read when choosing.
         FTK_UI_API void setElide(size_t, ElideMode = ElideMode::Right);
+
+        //! The number of characters an expanding box asks for.
+        static constexpr size_t expandingElide = 12;
 
         //! Get the font.
         FTK_UI_API FontType getFont() const;

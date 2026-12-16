@@ -31,6 +31,7 @@ namespace ftk
         bool selectAllOnFocus = false;
         std::function<void(const std::string&)> textChangedCallback;
         std::string format = std::string(20, '#');
+        bool formatDefault = true;
         std::string placeholder;
         std::function<void(bool)> focusCallback;
         std::function<void(void)> escapeCallback;
@@ -76,6 +77,8 @@ namespace ftk
             FontMetrics fontMetrics;
             Size2I textSize;
             Size2I formatSize;
+            // How much narrower than that an expanding edit can be.
+            int expandingWidth = 0;
             std::vector<Box2I> glyphBoxes;
             Size2I sizeHint;
         };
@@ -238,9 +241,10 @@ namespace ftk
     void LineEdit::setFormat(const std::string& value)
     {
         FTK_P();
-        if (value == p.format)
+        if (value == p.format && !p.formatDefault)
             return;
         p.format = value;
+        p.formatDefault = false;
         p.size.init = true;
         setSizeUpdate();
         setDrawUpdate();
@@ -376,7 +380,13 @@ namespace ftk
 
     Size2I LineEdit::getSizeHint() const
     {
-        return _p->size.sizeHint;
+        FTK_P();
+        Size2I out = p.size.sizeHint;
+        if (Stretch::Expanding == getHStretch())
+        {
+            out.w -= p.size.expandingWidth;
+        }
+        return out;
     }
 
     void LineEdit::setGeometry(const Box2I& value)
@@ -482,6 +492,10 @@ namespace ftk
             p.size.formatSize = event.fontSystem->getSize(p.format, p.size.fontInfo);
             p.size.glyphBoxes = p.fontSystem->getBoxes(text, p.size.fontInfo);
 
+            p.size.expandingWidth = p.formatDefault ?
+                p.size.formatSize.w -
+                event.fontSystem->getSize(std::string(12, '#'), p.size.fontInfo).w :
+                0;
             p.size.sizeHint = Size2I(p.size.formatSize.w, p.size.fontMetrics.lineHeight);
             p.size.sizeHint = margin(
                 p.size.sizeHint,

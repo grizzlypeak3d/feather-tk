@@ -114,6 +114,14 @@ namespace ftk
         //! are otherwise as wide as their widest cell.
         FTK_UI_API void setColumnStretch(int, bool);
 
+        //! Get the column that is elided, or -1 for none.
+        FTK_UI_API int getColumnElide() const;
+
+        //! Set a column that is elided where there is not the room for all
+        //! of them, so that it does not set how narrow the table can be.
+        //! -1, the default, is for none.
+        FTK_UI_API void setColumnElide(int);
+
         ///@}
 
         //! \name Current Cell

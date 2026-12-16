@@ -111,8 +111,34 @@ namespace ftk
         FTK_UI_API void setFont(FontType);
 
 
+        //! \name Options
+        ///@{
+
+        //! Get whether the slider is optional.
+        FTK_UI_API bool isSliderOptional() const;
+
+        //! Set whether the slider is optional, which it is by default: the
+        //! widget asks for room for the edit, and the slider is there when
+        //! it is given enough more for one worth dragging. Turn it off where
+        //! the widget is only given the room it asks for, as in a popup.
+        FTK_UI_API void setSliderOptional(bool);
+
+        //! Get whether there is a button for the reset and range popup.
+        FTK_UI_API bool hasPopupButton() const;
+
+        //! Set whether there is a button for the reset and range popup, for
+        //! a row with a menu of its own.
+        FTK_UI_API void setPopupButton(bool);
+
+        ///@}
+
+        FTK_UI_API Size2I getSizeHint() const override;
+        FTK_UI_API void setGeometry(const Box2I&) override;
+        FTK_UI_API void sizeHintEvent(const SizeHintEvent&) override;
+
     private:
         void _showPopup();
+        void _popupButtonUpdate();
 
         FTK_PRIVATE();
     };

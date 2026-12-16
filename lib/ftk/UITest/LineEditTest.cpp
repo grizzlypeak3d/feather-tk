@@ -31,6 +31,32 @@ namespace ftk
                 
         void LineEditTest::run()
         {
+            // Without a format an expanding edit asks for less; one that was
+            // given is asked for either way.
+            {
+                std::vector<std::string> argv;
+                argv.push_back("LineEditTest");
+                auto app = App::create(
+                    _context,
+                    argv,
+                    "LineEditTest",
+                    "Line edit test.");
+                auto window = Window::create(_context, app, "LineEditTest");
+                auto layout = VerticalLayout::create(_context, window);
+                auto edit = LineEdit::create(_context, layout);
+                window->show();
+                window->layout(Size2I(640, 480));
+                app->tick();
+                edit->setHStretch(Stretch::Fixed);
+                const int fixed = edit->getSizeHint().w;
+                edit->setHStretch(Stretch::Expanding);
+                FTK_CHECK(edit->getSizeHint().w < fixed);
+                edit->setFormat(edit->getFormat());
+                window->layout(Size2I(640, 480));
+                app->tick();
+                FTK_CHECK(fixed == edit->getSizeHint().w);
+            }
+
             {
                 std::vector<std::string> argv;
                 argv.push_back("LineEditTest");

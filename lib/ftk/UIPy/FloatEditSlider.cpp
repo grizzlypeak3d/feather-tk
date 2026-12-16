@@ -49,6 +49,8 @@ namespace ftk
                 .def("getModel", &FloatEditSlider::getModel)
                 .def("setPressedCallback", &FloatEditSlider::setPressedCallback)
                 .def_prop_rw("precision", &FloatEditSlider::getPrecision, &FloatEditSlider::setPrecision)
+                .def_prop_rw("sliderOptional", &FloatEditSlider::isSliderOptional, &FloatEditSlider::setSliderOptional)
+                .def_prop_rw("popupButton", &FloatEditSlider::hasPopupButton, &FloatEditSlider::setPopupButton)
                 .def_prop_rw("font", &FloatEditSlider::getFont, &FloatEditSlider::setFont);
         }
     }

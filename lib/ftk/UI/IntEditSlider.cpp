@@ -16,6 +16,9 @@ namespace ftk
     {
         std::shared_ptr<IntModel> model;
 
+        bool sliderOptional = true;
+        int spacing = 0;
+        bool hasPopupButton = true;
         std::shared_ptr<IntEdit> edit;
         std::shared_ptr<IntSlider> slider;
         std::shared_ptr<ToolButton> popupButton;
@@ -83,12 +86,11 @@ namespace ftk
         // hard range has an empty popup, so it shows no button.
         p.hasDefaultObserver = Observer<bool>::create(
             p.model->observeHasDefault(),
-            [weak](bool value)
+            [weak](bool)
             {
                 if (auto widget = weak.lock())
                 {
-                    widget->_p->popupButton->setVisible(
-                        value || widget->_p->model->isRangeSoft());
+                    widget->_popupButtonUpdate();
                 }
             });
 
@@ -157,6 +159,78 @@ namespace ftk
         auto out = std::shared_ptr<IntEditSlider>(new IntEditSlider);
         out->_init(context, model, parent);
         return out;
+    }
+
+    void IntEditSlider::_popupButtonUpdate()
+    {
+        FTK_P();
+        p.popupButton->setVisible(
+            p.hasPopupButton &&
+            (p.model->hasDefault() || p.model->isRangeSoft()));
+    }
+
+    bool IntEditSlider::isSliderOptional() const
+    {
+        return _p->sliderOptional;
+    }
+
+    void IntEditSlider::setSliderOptional(bool value)
+    {
+        FTK_P();
+        if (value == p.sliderOptional)
+            return;
+        p.sliderOptional = value;
+        if (!p.sliderOptional)
+        {
+            p.slider->setVisible(true);
+        }
+        setSizeUpdate();
+    }
+
+    bool IntEditSlider::hasPopupButton() const
+    {
+        return _p->hasPopupButton;
+    }
+
+    void IntEditSlider::setPopupButton(bool value)
+    {
+        _p->hasPopupButton = value;
+        _popupButtonUpdate();
+    }
+
+    Size2I IntEditSlider::getSizeHint() const
+    {
+        FTK_P();
+        Size2I out = IContainer::getSizeHint();
+        if (p.sliderOptional && p.slider->isVisible(false))
+        {
+            // And its spacing, so that this is the same with the slider
+            // there or not, and it does not come and go.
+            out.w -= p.slider->getSizeHint().w + p.spacing;
+        }
+        return out;
+    }
+
+    void IntEditSlider::sizeHintEvent(const SizeHintEvent& event)
+    {
+        IContainer::sizeHintEvent(event);
+        _p->spacing = event.style->getSizeRole(
+            SizeRole::SpacingTool,
+            event.displayScale);
+    }
+
+    void IntEditSlider::setGeometry(const Box2I& value)
+    {
+        FTK_P();
+        if (p.sliderOptional && value.isValid())
+        {
+            // Two thirds of the width a slider asks for: less, and a pixel
+            // is too much of the range.
+            const int slider = p.slider->getSizeHint().w * 2 / 3;
+            p.slider->setVisible(
+                value.w() >= getSizeHint().w + p.spacing + slider);
+        }
+        IContainer::setGeometry(value);
     }
 
     int IntEditSlider::getValue() const

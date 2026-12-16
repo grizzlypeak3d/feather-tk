@@ -3,6 +3,7 @@
 
 #include <ftk/UI/BellowsPrivate.h>
 
+#include <ftk/UI/Label.h>
 #include <ftk/UI/RowLayout.h>
 
 #include <algorithm>
@@ -120,12 +121,47 @@ namespace ftk
                 setDrawUpdate();
             }
 
+            const std::shared_ptr<IWidget>& getValueWidget() const { return _valueWidget; }
+
+            void setValueWidget(const std::shared_ptr<IWidget>& value)
+            {
+                if (value == _valueWidget)
+                    return;
+                if (_valueWidget)
+                {
+                    _valueWidget->setParent(nullptr);
+                }
+                _valueWidget = value;
+                if (_valueWidget)
+                {
+                    // Drawn over the button, which still gets the clicks: a
+                    // label takes none.
+                    _valueWidget->setParent(shared_from_this());
+                }
+                setSizeUpdate();
+                setDrawUpdate();
+            }
+
             void sizeHintEvent(const SizeHintEvent& event) override
             {
                 IWidget::sizeHintEvent(event);
                 const int pad = event.style->getSizeRole(SizeRole::LabelPad, event.displayScale);
                 const Size2I checkHint = _checkWidget ? _checkWidget->getSizeHint() : Size2I();
-                _button->setTextIndent(_checkWidget ? checkHint.w + pad : 0);
+                int indent = _checkWidget ? checkHint.w + pad : 0;
+                _valueX = 0;
+                if (_valueWidget)
+                {
+                    // The room a check box takes, whether or not there is
+                    // one, and the values from one column.
+                    indent = std::max(
+                        indent,
+                        event.style->getSizeRole(SizeRole::Icon, event.displayScale) + pad);
+                    _valueX = getCharsWidth(
+                        event.fontSystem,
+                        event.style->getFont(FontType::Regular, event.displayScale),
+                        18);
+                }
+                _button->setTextIndent(indent);
                 const Size2I buttonHint = _button->getSizeHint();
                 const Size2I toolHint = _toolWidget ? _toolWidget->getSizeHint() : Size2I();
                 _sizeHint = Size2I(
@@ -143,6 +179,16 @@ namespace ftk
                 IWidget::setGeometry(value);
                 const int toolW = _toolWidget ? _toolWidget->getSizeHint().w : 0;
                 _button->setGeometry(Box2I(value.x(), value.y(), value.w() - toolW, value.h()));
+                if (_valueWidget)
+                {
+                    const int x = std::max(_button->getSizeHint().w, _valueX);
+                    const int h = _valueWidget->getSizeHint().h;
+                    _valueWidget->setGeometry(Box2I(
+                        value.x() + x,
+                        value.y() + (value.h() - h) / 2,
+                        std::max(0, value.w() - toolW - x),
+                        h));
+                }
                 if (_toolWidget)
                 {
                     _toolWidget->setGeometry(Box2I(value.x() + value.w() - toolW, value.y(), toolW, value.h()));
@@ -162,6 +208,8 @@ namespace ftk
             std::shared_ptr<BellowsButton> _button;
             std::shared_ptr<IWidget> _checkWidget;
             std::shared_ptr<IWidget> _toolWidget;
+            std::shared_ptr<IWidget> _valueWidget;
+            int _valueX = 0;
             Size2I _sizeHint;
             bool _checkAcceptsKeyFocus = true;
         };
@@ -303,8 +351,14 @@ namespace ftk
     {
         _p->header->setToolWidget(value);
     }
-    
-    
 
-    
+    const std::shared_ptr<IWidget>& Bellows::getValueWidget() const
+    {
+        return _p->header->getValueWidget();
+    }
+
+    void Bellows::setValueWidget(const std::shared_ptr<IWidget>& value)
+    {
+        _p->header->setValueWidget(value);
+    }
 }
