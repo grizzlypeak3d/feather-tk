@@ -36,6 +36,7 @@ namespace ftk
                 .def("setCallback", &TabBar::setCallback)
                 .def("setText", &TabBar::setText, nb::arg("index"), nb::arg("text"))
                 .def("setTabTooltip", &TabBar::setTabTooltip, nb::arg("index"), nb::arg("tooltip"))
+                .def_prop_rw("menuVisible", &TabBar::isMenuVisible, &TabBar::setMenuVisible)
                 .def_prop_rw("closable", &TabBar::isClosable, &TabBar::setClosable)
                 .def("setTabCloseCallback", &TabBar::setCloseCallback)
                 .def_prop_rw("scrollBarVisible", &TabBar::isScrollBarVisible, &TabBar::setScrollBarVisible);

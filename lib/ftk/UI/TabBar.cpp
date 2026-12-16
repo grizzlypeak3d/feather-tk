@@ -295,6 +295,16 @@ namespace ftk
         }
     }
 
+    bool TabBar::isMenuVisible() const
+    {
+        return _p->menuButton->isVisible(false);
+    }
+
+    void TabBar::setMenuVisible(bool value)
+    {
+        _p->menuButton->setVisible(value);
+    }
+
     bool TabBar::isClosable() const
     {
         return _p->closable;

@@ -66,6 +66,13 @@ namespace ftk
         //! Set the tab tooltip.
         FTK_UI_API void setTabTooltip(int index, const std::string&);
 
+        //! Get whether the menu of the tabs is visible.
+        FTK_UI_API bool isMenuVisible() const;
+
+        //! Set whether the menu of the tabs is visible, for a tab bar
+        //! beside a menu that has them.
+        FTK_UI_API void setMenuVisible(bool);
+
         //! Get whether the tabs are closable.
         FTK_UI_API bool isClosable() const;
 
