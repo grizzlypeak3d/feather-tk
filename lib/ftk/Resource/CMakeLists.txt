@@ -67,13 +67,13 @@ endif()
 install(
     TARGETS ftkResource
     EXPORT ftkResourceTargets
-    ARCHIVE DESTINATION lib COMPONENT dev
-    LIBRARY DESTINATION lib
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION bin
     PUBLIC_HEADER DESTINATION include/ftk/Resource COMPONENT dev)
 install(
     EXPORT ftkResourceTargets
     FILE ftkResourceTargets.cmake
-    DESTINATION "lib/cmake/ftk"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/ftk"
     NAMESPACE ftk::
     COMPONENT dev)

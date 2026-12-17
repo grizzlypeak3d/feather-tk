@@ -33,13 +33,26 @@ configure_file(__init__.py ${ftk_PYTHON_PACKAGE_DIR}/__init__.py COPYONLY)
 # That is <prefix>/lib from <prefix>/lib/feather_tk, and lib inside the
 # package in a wheel.
 file(RELATIVE_PATH ftk_PYTHON_LIB_RPATH
-    /prefix/${ftk_PYTHON_INSTALL_DIR} /prefix/lib)
+    /prefix/${ftk_PYTHON_INSTALL_DIR} /prefix/${CMAKE_INSTALL_LIBDIR})
 if(APPLE)
     set_target_properties(_feather_tk PROPERTIES
         INSTALL_RPATH "@loader_path/${ftk_PYTHON_LIB_RPATH}")
 elseif(UNIX)
     set_target_properties(_feather_tk PROPERTIES
         INSTALL_RPATH "$ORIGIN/${ftk_PYTHON_LIB_RPATH}")
+endif()
+
+install(TARGETS _feather_tk
+    LIBRARY DESTINATION ${ftk_PYTHON_INSTALL_DIR}
+    RUNTIME DESTINATION ${ftk_PYTHON_INSTALL_DIR})
+install(
+    FILES __init__.py
+    DESTINATION ${ftk_PYTHON_INSTALL_DIR})
+
+# A cross build has no stubs: writing them imports the module, which the
+# machine doing the building cannot run.
+if(CMAKE_CROSSCOMPILING)
+    return()
 endif()
 
 # Type stubs: the signatures of a compiled module in a form editors and
@@ -109,12 +122,8 @@ add_custom_command(
         ${PROJECT_SOURCE_DIR}/etc/Python/check_stub.py
         ${ftk_PYTHON_STUB})
 
-install(TARGETS _feather_tk
-    LIBRARY DESTINATION ${ftk_PYTHON_INSTALL_DIR}
-    RUNTIME DESTINATION ${ftk_PYTHON_INSTALL_DIR})
 install(
     FILES
-        __init__.py
         ${ftk_PYTHON_PACKAGE_DIR}/_feather_tk.pyi
         ${ftk_PYTHON_PACKAGE_DIR}/py.typed
     DESTINATION ${ftk_PYTHON_INSTALL_DIR})

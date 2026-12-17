@@ -159,13 +159,13 @@ set_target_properties(ftkCore PROPERTIES PUBLIC_HEADER "${HEADERS}")
 install(
     TARGETS ftkCore
     EXPORT ftkCoreTargets
-    ARCHIVE DESTINATION lib COMPONENT dev
-    LIBRARY DESTINATION lib
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT dev
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION bin
     PUBLIC_HEADER DESTINATION include/ftk/Core COMPONENT dev)
 install(
     EXPORT ftkCoreTargets
     FILE ftkCoreTargets.cmake
-    DESTINATION "lib/cmake/ftk"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/ftk"
     NAMESPACE ftk::
     COMPONENT dev)
