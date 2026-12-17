@@ -25,7 +25,7 @@ if(PROJECT_IS_TOP_LEVEL)
     install(
         EXPORT ftk-resourceTargets
         FILE ftk-resourceTargets.cmake
-        DESTINATION "lib/cmake/ftk"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/ftk"
         NAMESPACE ftk::
         COMPONENT dev)
 endif()
