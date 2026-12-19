@@ -77,6 +77,12 @@ namespace ftk
             size_t readTextureByteCount = 0;
             SDL_GPUTransferBuffer* readTransfer = nullptr;
             size_t readTransferByteCount = 0;
+
+            // What readBegin() reads back through, kept likewise, and the
+            // fence of the read that is under way.
+            SDL_GPUTransferBuffer* laterTransfer = nullptr;
+            size_t laterTransferByteCount = 0;
+            SDL_GPUFence* laterFence = nullptr;
         };
 
         void OffscreenBuffer::_init(
@@ -141,6 +147,15 @@ namespace ftk
                 SDL_ReleaseGPUTransferBuffer(p.system->getDevice(), p.readTransfer);
                 totalByteCount -= p.readTransferByteCount;
             }
+            if (p.system && p.laterFence)
+            {
+                SDL_ReleaseGPUFence(p.system->getDevice(), p.laterFence);
+            }
+            if (p.system && p.laterTransfer)
+            {
+                SDL_ReleaseGPUTransferBuffer(p.system->getDevice(), p.laterTransfer);
+                totalByteCount -= p.laterTransferByteCount;
+            }
         }
 
         std::shared_ptr<OffscreenBuffer> OffscreenBuffer::create(
@@ -203,6 +218,80 @@ namespace ftk
                 p.texture,
                 p.size,
                 getImageType(p.type));
+        }
+
+        void OffscreenBuffer::readBegin() const
+        {
+            FTK_P();
+            SDL_GPUDevice* device = p.system->getDevice();
+            if (p.laterFence)
+            {
+                // The read before goes on into the transfer buffer, and
+                // this one after it: the GPU does them in order.
+                SDL_ReleaseGPUFence(device, p.laterFence);
+                p.laterFence = nullptr;
+            }
+            if (!p.laterTransfer)
+            {
+                SDL_GPUTransferBufferCreateInfo transferInfo = {};
+                transferInfo.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+                transferInfo.size = static_cast<Uint32>(getByteCount(p.size, p.type));
+                p.laterTransfer = SDL_CreateGPUTransferBuffer(device, &transferInfo);
+                if (!p.laterTransfer)
+                {
+                    throw std::runtime_error(Format("Cannot create a transfer buffer: {0}").arg(SDL_GetError()));
+                }
+                p.laterTransferByteCount = transferInfo.size;
+                totalByteCount += p.laterTransferByteCount;
+            }
+            SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
+            if (!cmd)
+            {
+                throw std::runtime_error(Format("Cannot read the buffer: {0}").arg(SDL_GetError()));
+            }
+            SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(cmd);
+            SDL_GPUTextureRegion region = {};
+            region.texture = p.texture;
+            region.w = p.size.w;
+            region.h = p.size.h;
+            region.d = 1;
+            SDL_GPUTextureTransferInfo destination = {};
+            destination.transfer_buffer = p.laterTransfer;
+            SDL_DownloadFromGPUTexture(pass, &region, &destination);
+            SDL_EndGPUCopyPass(pass);
+            p.laterFence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+            if (!p.laterFence)
+            {
+                throw std::runtime_error(Format("Cannot read the buffer: {0}").arg(SDL_GetError()));
+            }
+        }
+
+        bool OffscreenBuffer::isReadReady() const
+        {
+            FTK_P();
+            return p.laterFence && SDL_QueryGPUFence(p.system->getDevice(), p.laterFence);
+        }
+
+        std::shared_ptr<Image> OffscreenBuffer::readEnd() const
+        {
+            FTK_P();
+            if (!p.laterFence)
+                return nullptr;
+            SDL_GPUDevice* device = p.system->getDevice();
+            SDL_WaitForGPUFences(device, true, &p.laterFence, 1);
+            SDL_ReleaseGPUFence(device, p.laterFence);
+            p.laterFence = nullptr;
+            ImageInfo info(p.size, getImageType(p.type));
+            info.layout.mirror.y = true;
+            auto out = Image::create(info);
+            const void* read = SDL_MapGPUTransferBuffer(device, p.laterTransfer, false);
+            if (!read)
+            {
+                throw std::runtime_error(Format("Cannot map a transfer buffer: {0}").arg(SDL_GetError()));
+            }
+            std::memcpy(out->getData(), read, out->getByteCount());
+            SDL_UnmapGPUTransferBuffer(device, p.laterTransfer);
+            return out;
         }
 
         std::shared_ptr<Image> OffscreenBuffer::readU8() const

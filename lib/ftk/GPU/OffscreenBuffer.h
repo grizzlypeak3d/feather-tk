@@ -66,6 +66,19 @@ namespace ftk
             //! the image says of itself.
             FTK_GPU_API std::shared_ptr<Image> read() const;
 
+            //! Begin reading the buffer back as it is now, without waiting
+            //! for the GPU: what is drawn every frame reads this way. A
+            //! read begun earlier and not taken is dropped.
+            FTK_GPU_API void readBegin() const;
+
+            //! Get whether the read that was begun can be taken without
+            //! waiting.
+            FTK_GPU_API bool isReadReady() const;
+
+            //! Take the read that was begun, as read() gives it, waiting
+            //! for it if it is not ready. Null if none was begun.
+            FTK_GPU_API std::shared_ptr<Image> readEnd() const;
+
             //! Read the buffer back as eight bits a channel, whatever it
             //! holds: what a screenshot is.
             FTK_GPU_API std::shared_ptr<Image> readU8() const;

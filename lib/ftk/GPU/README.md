@@ -69,7 +69,9 @@ starts SDL's video subsystem and `initGL()` does the rest.
 - `System`: the device, and the numbers that stand for textures where
   `IRender::drawTexture()` takes one.
 - `Texture`, `OffscreenBuffer`: what they are in the OpenGL renderer.
-  `OffscreenBuffer::read()` is what `glReadPixels` is there.
+  `OffscreenBuffer::read()` is what `glReadPixels` is there, and waits for
+  the GPU; `readBegin()` and `readEnd()` read without waiting, for what is
+  read every frame.
 - `Render`: an `IRender`. `drawShader()` and `setShader()` are for a renderer
   built on this one, such as tlRender's.
 - `Present`: draws a window's buffer into its swapchain, SDR or HDR.

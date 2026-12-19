@@ -1004,6 +1004,38 @@ namespace
                 }
             }
         }
+        // A read that does not wait gives what read() gives: taken at
+        // once, taken once the GPU is done with it, and with a read before
+        // it dropped. None begun gives nothing, and what it reads through
+        // is counted while the buffer has it.
+        {
+            const auto now = buffer->read();
+            const auto same = [&now](const std::shared_ptr<Image>& image)
+            {
+                return image &&
+                    image->getInfo() == now->getInfo() &&
+                    0 == std::memcmp(image->getData(), now->getData(), now->getByteCount());
+            };
+            const size_t byteCount = gpu::OffscreenBuffer::getTotalByteCount();
+            bool later = !buffer->isReadReady() && !buffer->readEnd();
+            buffer->readBegin();
+            later &= gpu::OffscreenBuffer::getTotalByteCount() > byteCount;
+            later &= same(buffer->readEnd());
+            later &= !buffer->isReadReady() && !buffer->readEnd();
+            buffer->readBegin();
+            SDL_WaitForGPUIdle(system->getDevice());
+            later &= buffer->isReadReady();
+            later &= same(buffer->readEnd());
+            buffer->readBegin();
+            buffer->readBegin();
+            later &= same(buffer->readEnd());
+            if (!later)
+            {
+                std::cout << "Readback: a read that does not wait is not as read()" << std::endl;
+            }
+            out &= later;
+        }
+
         // And what cannot be read back says so.
         const bool refused = !gpu::OffscreenBuffer::canRead(ImageType::YUV_420P_U8);
         out &= refused;
