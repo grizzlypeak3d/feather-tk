@@ -17,6 +17,7 @@
 #include <ftk/Core/OS.h>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <sstream>
 
@@ -63,6 +64,7 @@ namespace ftk
         std::string title;
         Size2I windowSize;
         Size2I minSize;
+        std::weak_ptr<IWidget> minSizeWidget;
         Size2I bufferSize;
         bool offscreen = false;
         std::shared_ptr<Observable<bool> > fullScreen;
@@ -203,6 +205,17 @@ namespace ftk
     void IWindow::setMinSize(const Size2I& value)
     {
         _p->minSize = value;
+    }
+
+    std::shared_ptr<IWidget> IWindow::getMinSizeWidget() const
+    {
+        return _p->minSizeWidget.lock();
+    }
+
+    void IWindow::setMinSizeWidget(const std::shared_ptr<IWidget>& value)
+    {
+        _p->minSizeWidget = value;
+        setSizeUpdate();
     }
 
     bool IWindow::isFullScreen() const
@@ -731,6 +744,24 @@ namespace ftk
                 displayScale,
                 style);
             _sizeHintEventRecursive(shared_from_this(), sizeHintEvent);
+
+            // The size hint is in pixels and the window is sized in the
+            // window system's units.
+            if (auto widget = p.minSizeWidget.lock())
+            {
+                const float contentScale = getContentScale();
+                if (contentScale > 0.F)
+                {
+                    const Size2I& sizeHint = widget->getSizeHint();
+                    const Size2I minSize(
+                        static_cast<int>(std::ceil(sizeHint.w / contentScale)),
+                        static_cast<int>(std::ceil(sizeHint.h / contentScale)));
+                    if (minSize != p.minSize)
+                    {
+                        setMinSize(minSize);
+                    }
+                }
+            }
 
             setGeometry(_getSafeArea(Box2I(V2I(), getBufferSize())));
 

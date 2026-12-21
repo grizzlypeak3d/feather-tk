@@ -494,6 +494,11 @@ namespace ftk
         p.widget->setRecentFilesModel(p.recentDirsModel);
         p.widget->setFileName(options.fileName);
 
+        // No smaller than the browser needs: narrower than the row of
+        // controls along the bottom, they were drawn over each other
+        // (DJV #1006).
+        p.window->setMinSizeWidget(p.widget);
+
         // A browser underneath an always on top window is one that cannot
         // be seen, which is the opposite of what a window of its own is
         // for. Observed rather than read once: the window it was opened

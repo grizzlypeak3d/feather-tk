@@ -120,6 +120,15 @@ namespace ftk
         FTK_UI_API Size2I getMinSize() const;
         FTK_UI_API virtual void setMinSize(const Size2I&);
 
+        //! Get the widget the minimum window size follows.
+        FTK_UI_API std::shared_ptr<IWidget> getMinSizeWidget() const;
+
+        //! Set a widget for the minimum window size to follow: the window
+        //! is not made smaller than the widget's size hint, where what is
+        //! in it would be drawn over each other. With none the minimum is
+        //! what setMinSize() was given.
+        FTK_UI_API void setMinSizeWidget(const std::shared_ptr<IWidget>&);
+
         ///@}
 
         //! Fullscreen
