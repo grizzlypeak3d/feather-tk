@@ -686,6 +686,23 @@ namespace ftk
             FTK_CHECK(widget);
             FTK_CHECK(!widget->isPinned());
 
+            // The window is no smaller than the browser needs: narrower
+            // than the row of controls along the bottom, they were drawn
+            // over each other (DJV #1006).
+            {
+                const float contentScale = browserWindow->getContentScale();
+                const Size2I& sizeHint = widget->getSizeHint();
+                const Size2I minSize = browserWindow->getMinSize();
+                _print(Format("Size hint: {0}, content scale: {1}, minimum size: {2}").
+                    arg(sizeHint).
+                    arg(contentScale).
+                    arg(minSize));
+                FTK_CHECK(contentScale > 0.F);
+                FTK_CHECK(sizeHint.w > 0 && sizeHint.h > 0);
+                FTK_CHECK(minSize.w * contentScale >= sizeHint.w);
+                FTK_CHECK(minSize.h * contentScale >= sizeHint.h);
+            }
+
             // Choosing reports the file and takes the window away again.
             auto view = widget->getView();
             _listed(app, view);
