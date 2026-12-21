@@ -688,7 +688,14 @@ namespace ftk
 
             // The window is no smaller than the browser needs: narrower
             // than the row of controls along the bottom, they were drawn
-            // over each other (DJV #1006).
+            // over each other (DJV #1006). The minimum follows the size
+            // hint a tick behind when laying the browser out changes it: on
+            // a screen too small for the window it opens narrower than it
+            // needs, and the scroll bar that shows then adds to its height.
+            for (int i = 0; i < 3; ++i)
+            {
+                app->tick();
+            }
             {
                 const float contentScale = browserWindow->getContentScale();
                 const Size2I& sizeHint = widget->getSizeHint();
