@@ -7,11 +7,14 @@
 
 #include <ftk/Core/Context.h>
 #include <ftk/Core/Format.h>
+#include <ftk/Core/Math.h>
 #include <ftk/Core/Path.h>
 #include <ftk/Core/RenderUtil.h>
 #include <ftk/Core/String.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -101,6 +104,12 @@ namespace ftk
         }
     }
 
+    namespace
+    {
+        //! How long a listing takes before it is shown to be on its way.
+        const std::chrono::milliseconds listingDelay(300);
+    }
+
     struct FileBrowserView::Private
     {
         FileBrowserMode mode = FileBrowserMode::Open;
@@ -118,6 +127,10 @@ namespace ftk
             std::mutex mutex;
             bool done = false;
             std::vector<DirEntry> entries;
+            //! When it was asked for: a listing that takes longer than a
+            //! moment is shown to be on its way.
+            std::chrono::steady_clock::time_point start =
+                std::chrono::steady_clock::now();
         };
         std::shared_ptr<DirListRequest> dirListRequest;
         // The thumbnails carried from the rows before a listing to the rows
@@ -518,6 +531,13 @@ namespace ftk
                     p.dirEntries = std::move(entries);
                     _itemsUpdate();
                 }
+                setDrawUpdate();
+            }
+            else if (std::chrono::steady_clock::now() - p.dirListRequest->start >=
+                listingDelay)
+            {
+                // The spinner turns.
+                setDrawUpdate();
             }
         }
 
@@ -740,6 +760,51 @@ namespace ftk
         IMouseWidget::drawEvent(drawRect, event);
         FTK_P();
         const Box2I& g = getGeometry();
+
+        // A listing still on its way after a moment: a ring of dots in the
+        // middle of what is in view, the brightest going round once a
+        // second. Without it the empty rows and a count of nothing are what
+        // an empty directory looks like, and a drive or a share can take
+        // seconds. Not at once: a directory that lists in a tick would
+        // flash it.
+        if (p.dirListRequest)
+        {
+            const auto elapsed =
+                std::chrono::steady_clock::now() - p.dirListRequest->start;
+            const Box2I visible = intersect(g, drawRect);
+            if (elapsed >= listingDelay && visible.w() > 0 && visible.h() > 0)
+            {
+                const int dots = 8;
+                const float lineHeight = p.size.fontMetrics.lineHeight;
+                const float radius = lineHeight * .9F;
+                const int dotRadius = std::max(
+                    1,
+                    static_cast<int>(lineHeight * .14F));
+                const V2I c = center(visible);
+                const float turn =
+                    std::chrono::duration<float>(elapsed).count();
+                const int head = static_cast<int>(turn * dots) % dots;
+                const Color4F color = event.style->getColorRole(ColorRole::Text);
+                for (int i = 0; i < dots; ++i)
+                {
+                    const float a = i / static_cast<float>(dots) * 2.F * pi;
+                    // How far behind the brightest, round the ring.
+                    const int behind = (head - i + dots) % dots;
+                    event.render->drawMesh(
+                        circle(
+                            V2I(
+                                c.x + static_cast<int>(std::round(std::sin(a) * radius)),
+                                c.y - static_cast<int>(std::round(std::cos(a) * radius))),
+                            dotRadius,
+                            12),
+                        Color4F(
+                            color.r,
+                            color.g,
+                            color.b,
+                            .15F + .65F * (1.F - behind / static_cast<float>(dots))));
+                }
+            }
+        }
 
         // Draw the selection. Tinted rather than outlined, so that several
         // selected items read as a block.
