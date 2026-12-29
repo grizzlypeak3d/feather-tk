@@ -1,6 +1,6 @@
 [![License](https://img.shields.io/badge/License-BSD%203--Clause-blue.svg)](https://opensource.org/licenses/BSD-3-Clause)
 [![Build Status](https://github.com/grizzlypeak3d/feather-tk/actions/workflows/ci-workflow.yml/badge.svg)](https://github.com/grizzlypeak3d/feather-tk/actions/workflows/ci-workflow.yml)
-[![Web](https://github.com/grizzlypeak3d/feather-tk/actions/workflows/web-workflow.yml/badge.svg)](https://grizzlypeak3d.github.io/feather-tk/)
+[![Web](https://github.com/grizzlypeak3d/feather-tk/actions/workflows/web-workflow.yml/badge.svg)](https://grizzlypeak3d.github.io/feather-tk/widgets/index.html)
 [![PyPI](https://img.shields.io/pypi/v/feather-tk.svg)](https://pypi.org/project/feather-tk/)
 
 # ![feather-tk Icon](https://raw.githubusercontent.com/grizzlypeak3d/feather-tk/main/etc/Icons/feather_tk_32.png)&nbsp;feather-tk
@@ -16,8 +16,8 @@ multi-monitor HiDPI support, and it powers
 pip install feather-tk
 ```
 
-**[Try it in your browser](https://grizzlypeak3d.github.io/feather-tk/)** --
-the examples run in WebAssembly.
+**[Try it in your browser](https://grizzlypeak3d.github.io/feather-tk/widgets/index.html)** --
+the widget gallery runs in WebAssembly.
 
 [![Widget gallery example](https://raw.githubusercontent.com/grizzlypeak3d/feather-tk/main/etc/Images/widgets.png)](https://grizzlypeak3d.github.io/feather-tk/widgets/index.html)
 
