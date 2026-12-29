@@ -12,6 +12,7 @@
 #include <array>
 #include <list>
 #include <sstream>
+#include <unordered_map>
 
 namespace ftk
 {
@@ -833,6 +834,37 @@ namespace ftk
         PathOptions pathOptions;
         pathOptions.seqNegative = options.seqNegative;
         pathOptions.seqMaxDigits = options.seqMaxDigits;
+
+        // The sequences are gathered and then made, once each: which entry
+        // a file's sequence is, by its name without the number, and the
+        // frames and the widest padding found for it. Adding each file to
+        // its sequence as it was read merged it into the ranges so far,
+        // which the order a directory is read in keeps in pieces, and looked
+        // through every entry for the one to add it to: a directory of a
+        // hundred and eighty thousand frames took seven seconds to list, six
+        // of them here.
+        struct Seq
+        {
+            size_t entry = 0;
+            std::vector<int64_t> frames;
+            int pad = 0;
+        };
+        std::vector<Seq> seqs;
+        std::unordered_map<std::string, size_t> seqIndex;
+        const auto seqKey = [](const Path& path)
+        {
+            return path.getBase() + '\n' + path.getExt();
+        };
+        const auto seqFrames = [](Seq& seq, const Path& path)
+        {
+            for (const auto& i : path.getSeq())
+            {
+                const auto frames = toFrames(i);
+                seq.frames.insert(seq.frames.end(), frames.begin(), frames.end());
+            }
+            seq.pad = std::max(seq.pad, path.getPad());
+        };
+
         try
         {
             // What the entries already know is used: the type comes with
@@ -890,25 +922,41 @@ namespace ftk
                     const uintmax_t size = isDir ? 0 : entry.file_size(ec);
                     const auto time = entry.last_write_time(ec);
 
-                    // Check for sequences.
+                    // Check for sequences: a numbered file joins the entry
+                    // of the first file with its name, as Path::seq() has
+                    // it.
                     bool seq = false;
-                    if (!isDir && options.seq && path.testExt(options.seqExts))
+                    const bool seqFile =
+                        !isDir && options.seq && path.testExt(options.seqExts);
+                    if (seqFile && path.hasNum())
                     {
-                        for (auto& j : out)
+                        if (const auto j = seqIndex.find(seqKey(path));
+                            j != seqIndex.end())
                         {
-                            if (j.path.addSeq(path))
-                            {
-                                seq = true;
-                                j.size += size;
-                                j.time = std::max(j.time, time);
-                                break;
-                            }
+                            seq = true;
+                            Seq& s = seqs[j->second];
+                            seqFrames(s, path);
+                            DirEntry& entry = out[s.entry];
+                            entry.size += size;
+                            entry.time = std::max(entry.time, time);
                         }
                     }
 
                     if (!seq)
                     {
                         // Add the entry.
+                        if (seqFile && (path.hasNum() || "#" == path.getNum()))
+                        {
+                            const std::string key = seqKey(path);
+                            if (seqIndex.find(key) == seqIndex.end())
+                            {
+                                seqIndex[key] = seqs.size();
+                                Seq s;
+                                s.entry = out.size();
+                                seqFrames(s, path);
+                                seqs.push_back(std::move(s));
+                            }
+                        }
                         out.push_back({ path, isDir, size, time });
                     }
                 }
@@ -918,10 +966,20 @@ namespace ftk
         {}
 
         // The directory is not listed in any particular order, so the
-        // sequences are only grouped once every frame has been added.
-        for (auto& i : out)
+        // sequences are only grouped once every frame has been found. The
+        // entry names the first frame, at the widest padding.
+        for (auto& i : seqs)
         {
-            i.path.normalizeSeq();
+            if (i.frames.size() < 2)
+                continue;
+            std::sort(i.frames.begin(), i.frames.end());
+            i.frames.erase(
+                std::unique(i.frames.begin(), i.frames.end()),
+                i.frames.end());
+            const std::vector<FrameSeq> frameSeq = toFrameSeq(i.frames);
+            Path& path = out[i.entry].path;
+            path.setNum(toString(frameSeq.front().range.min(), i.pad));
+            path.setSeq(frameSeq);
         }
 
         // Sort the entries.
@@ -1064,7 +1122,12 @@ namespace ftk
             std::error_code ec;
             if (std::filesystem::exists(parent, ec))
             {
+                // The frames are gathered and the sequence made once, as
+                // dirList() does: adding each file as it was read was most
+                // of the time a long sequence took to open.
                 bool init = true;
+                std::vector<int64_t> frames;
+                int pad = 0;
                 for (std::filesystem::directory_iterator i(parent, ec), end;
                     !ec && i != end;
                     i.increment(ec))
@@ -1079,12 +1142,27 @@ namespace ftk
                             out = entry;
                         }
                     }
-                    if (!init)
+                    if (!init && out.seq(entry))
                     {
-                        out.addSeq(entry);
+                        for (const auto& j : entry.getSeq())
+                        {
+                            const auto tmp = toFrames(j);
+                            frames.insert(frames.end(), tmp.begin(), tmp.end());
+                        }
+                        pad = std::max(pad, entry.getPad());
                     }
                 }
-                out.normalizeSeq();
+                std::sort(frames.begin(), frames.end());
+                frames.erase(
+                    std::unique(frames.begin(), frames.end()),
+                    frames.end());
+                if (frames.size() > 1)
+                {
+                    // The path names the first frame, at the widest padding.
+                    const std::vector<FrameSeq> seq = toFrameSeq(frames);
+                    out.setNum(toString(seq.front().range.min(), pad));
+                    out.setSeq(seq);
+                }
             }
         }
         return out;

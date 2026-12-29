@@ -775,6 +775,53 @@ namespace ftk
                     toFrames(path.getSeq()));
             }
             {
+                // Many frames in one directory, with two sequences and a
+                // file of neither among them, and a gap in each sequence:
+                // listed and expanded as they are whatever order the
+                // directory is read in, and without a pass over the frames
+                // so far for every frame.
+                std::filesystem::path dir = _getTempDir() / "PathTestMany";
+                std::filesystem::remove_all(dir);
+                std::filesystem::create_directory(dir);
+                const int count = 4000;
+                for (int i = 1; i <= count; ++i)
+                {
+                    if (i >= 1000 && i < 1010)
+                        continue;
+                    FileIO::create(
+                        dir / Format("beauty.{0}.exr").arg(i, 6, '0').str(),
+                        FileMode::Write);
+                    FileIO::create(
+                        dir / Format("depth.{0}.exr").arg(i, 6, '0').str(),
+                        FileMode::Write);
+                }
+                FileIO::create(dir / "notes.txt", FileMode::Write);
+                auto dirEntries = dirList(dir);
+                FTK_CHECK(3 == dirEntries.size());
+                for (const auto& entry : dirEntries)
+                {
+                    if (".exr" == entry.path.getExt())
+                    {
+                        FTK_CHECK(
+                            "1-999,1010-4000" == getLabel(entry.path.getSeq()));
+                        FTK_CHECK(count - 10 == entry.path.getSeqSize());
+                        FTK_CHECK(6 == entry.path.getPad());
+                    }
+                    else
+                    {
+                        FTK_CHECK(!entry.path.isSeq());
+                    }
+                }
+                FTK_CHECK("beauty.000001.exr" == dirEntries[0].path.getFileName());
+                FTK_CHECK("depth.000001.exr" == dirEntries[1].path.getFileName());
+
+                const Path expanded = expandSeq(
+                    Path(fromFileSystem(dir / "depth.002000.exr")));
+                FTK_CHECK("1-999,1010-4000" == getLabel(expanded.getSeq()));
+                FTK_CHECK("depth.000001.exr" == expanded.getFileName());
+                FTK_CHECK(6 == expanded.getPad());
+            }
+            {
                 // A sequence on a step is missing nothing at that step, and
                 // one missing a frame at it is missing one, not half.
                 const auto twos = toFrameSeq({ 1, 3, 5, 7, 9 });
