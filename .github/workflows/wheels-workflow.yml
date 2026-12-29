@@ -20,6 +20,8 @@ on:
       - pyproject.toml
       - etc/Config/wheel.cmake
       - etc/Python/**
+      - etc/SuperBuild/**
+      - bin/ftk-resource/**
       - lib/ftk/ftkPy/**
       - ftkConfig.cmake.in
       - tests/wheel-consumer/**
@@ -29,6 +31,8 @@ on:
       - pyproject.toml
       - etc/Config/wheel.cmake
       - etc/Python/**
+      - etc/SuperBuild/**
+      - bin/ftk-resource/**
       - lib/ftk/ftkPy/**
       - ftkConfig.cmake.in
       - tests/wheel-consumer/**
