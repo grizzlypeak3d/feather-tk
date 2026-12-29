@@ -261,12 +261,20 @@ namespace ftk
             [this](const FileBrowserOptions& value)
             {
                 FTK_P();
-                if (value.dirList != p.options.dirList)
+                // Listed again only when how it is listed changed, and laid
+                // out again only when how it is shown did. The options also
+                // say which sections of the side panel are open, and
+                // opening one read the directory again: the rows went and
+                // came back.
+                const bool list = value.dirList != p.options.dirList;
+                const bool layout =
+                    value.thumbnails != p.options.thumbnails ||
+                    value.layout != p.options.layout;
+                if (list)
                 {
                     _clearCurrent();
                 }
-                if (value.thumbnails != p.options.thumbnails ||
-                    value.layout != p.options.layout)
+                if (layout)
                 {
                     // The thumbnails were made for the old size, so they
                     // do not carry over to the new one.
@@ -279,7 +287,14 @@ namespace ftk
                     p.fileImage.reset();
                 }
                 p.options = value;
-                _directoryUpdate();
+                if (list)
+                {
+                    _directoryUpdate();
+                }
+                else if (layout)
+                {
+                    _itemsUpdate();
+                }
             });
 
         p.extObserver = Observer<std::string>::create(
