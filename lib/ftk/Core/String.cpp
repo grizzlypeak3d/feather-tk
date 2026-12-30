@@ -659,6 +659,76 @@ namespace ftk
         return out;
     }
 
+    namespace
+    {
+        enum class WordClass
+        {
+            Word,
+            Space,
+            Other
+        };
+
+        WordClass wordClass(char c)
+        {
+            const unsigned char u = static_cast<unsigned char>(c);
+            // Every byte of a character past ASCII has its top bit set.
+            if (u >= 0x80 || std::isalnum(u) || '_' == c)
+            {
+                return WordClass::Word;
+            }
+            return std::isspace(u) ? WordClass::Space : WordClass::Other;
+        }
+    }
+
+    size_t wordPrev(const std::string& value, size_t byteIndex)
+    {
+        size_t out = std::min(byteIndex, value.size());
+        while (out > 0 && wordClass(value[out - 1]) != WordClass::Word)
+        {
+            --out;
+        }
+        while (out > 0 && WordClass::Word == wordClass(value[out - 1]))
+        {
+            --out;
+        }
+        return out;
+    }
+
+    size_t wordNext(const std::string& value, size_t byteIndex)
+    {
+        size_t out = std::min(byteIndex, value.size());
+        while (out < value.size() && wordClass(value[out]) != WordClass::Word)
+        {
+            ++out;
+        }
+        while (out < value.size() && WordClass::Word == wordClass(value[out]))
+        {
+            ++out;
+        }
+        return out;
+    }
+
+    std::pair<size_t, size_t> wordRange(const std::string& value, size_t byteIndex)
+    {
+        std::pair<size_t, size_t> out(0, 0);
+        if (!value.empty())
+        {
+            const size_t i = std::min(byteIndex, value.size() - 1);
+            const WordClass c = wordClass(value[i]);
+            out.first = i;
+            while (out.first > 0 && wordClass(value[out.first - 1]) == c)
+            {
+                --out.first;
+            }
+            out.second = i + 1;
+            while (out.second < value.size() && wordClass(value[out.second]) == c)
+            {
+                ++out.second;
+            }
+        }
+        return out;
+    }
+
     size_t utf8Count(const std::string& value, size_t byteCount)
     {
         size_t out = 0;

@@ -28,6 +28,7 @@ namespace ftk
             void _compare();
             void _convert();
             void _filler();
+            void _words();
         };
     }
 }

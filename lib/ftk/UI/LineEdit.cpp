@@ -29,6 +29,7 @@ namespace ftk
         std::function<void(const std::string&)> callback;
         bool callbackOnFocusLost = true;
         bool selectAllOnFocus = false;
+        bool multiClick = false;
         std::function<void(const std::string&)> textChangedCallback;
         std::string format = std::string(20, '#');
         bool formatDefault = true;
@@ -655,7 +656,9 @@ namespace ftk
     {
         IMouseWidget::mouseMoveEvent(event);
         FTK_P();
-        if (_isMousePressed())
+        // A double or a triple click has made its selection, which a
+        // move before the release would take back to a drag from the press.
+        if (_isMousePressed() && !p.multiClick)
         {
             const int cursor = _toCursor(event.pos.x - _getTextGeometry().min.x + p.scroll);
             p.model->setCursor(cursor);
@@ -670,7 +673,21 @@ namespace ftk
         if (MouseButton::Left == event.button)
         {
             p.cursorStart = _toCursor(event.pos.x - _getTextGeometry().min.x + p.scroll);
-            p.model->setCursor(p.cursorStart);
+            // A click puts the cursor there, a double click selects the
+            // word, and a triple click all of the text.
+            p.multiClick = event.clicks > 1;
+            if (2 == event.clicks)
+            {
+                p.model->selectWord(p.cursorStart);
+            }
+            else if (event.clicks > 2)
+            {
+                p.model->selectAll();
+            }
+            else
+            {
+                p.model->setCursor(p.cursorStart);
+            }
             p.textInputRequested = true;
             if (hasKeyFocus())
             {

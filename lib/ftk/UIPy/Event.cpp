@@ -94,6 +94,7 @@ namespace ftk
                 .value("Super", KeyModifier::Super);
 
             m.attr("commandKeyModifier") = commandKeyModifier;
+            m.attr("wordKeyModifier") = wordKeyModifier;
 
             m.def("getKeyModifierLabel", &getKeyModifierLabel);
             m.def("to_string", nanobind::overload_cast<KeyModifier>(&to_string));
@@ -104,6 +105,7 @@ namespace ftk
                 .def_rw("button", &MouseClickEvent::button)
                 .def_rw("modifiers", &MouseClickEvent::modifiers)
                 .def_rw("pos", &MouseClickEvent::pos)
+                .def_rw("clicks", &MouseClickEvent::clicks)
                 .def_rw("accept", &MouseClickEvent::accept)
                 .def_rw("cancel", &MouseClickEvent::cancel);
 

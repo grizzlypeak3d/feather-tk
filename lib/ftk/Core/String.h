@@ -6,6 +6,7 @@
 #include <ftk/Core/Export.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ftk
@@ -148,6 +149,28 @@ namespace ftk
 
     //! Snap a byte index down to a code point boundary.
     FTK_CORE_API size_t utf8Align(const std::string&, size_t byteIndex);
+
+    ///@}
+
+    //! \name Words
+    //! A word is a run of letters, digits and underscores, and every
+    //! character past ASCII counts as a letter. What is between words is
+    //! spaces or other characters, such as punctuation. The steps land on
+    //! code point boundaries.
+    ///@{
+
+    //! Get the start of the word before the byte index: back over what is
+    //! between words, then back over the word.
+    FTK_CORE_API size_t wordPrev(const std::string&, size_t byteIndex);
+
+    //! Get the end of the word after the byte index: on over what is
+    //! between words, then on over the word.
+    FTK_CORE_API size_t wordNext(const std::string&, size_t byteIndex);
+
+    //! Get the start and the end of the run the byte index is in: a word,
+    //! the spaces between two, or the other characters between two. At the
+    //! end of the text it is the last run.
+    FTK_CORE_API std::pair<size_t, size_t> wordRange(const std::string&, size_t byteIndex);
 
     ///@}
 }

@@ -224,6 +224,14 @@ namespace ftk
     const KeyModifier commandKeyModifier = KeyModifier::Control;
 #endif // __APPLE__
 
+    //! OS specific key modifier for moving and deleting by word in text:
+    //! Option on macOS, Control elsewhere.
+#if defined(__APPLE__)
+    const KeyModifier wordKeyModifier = KeyModifier::Alt;
+#else // __APPLE__
+    const KeyModifier wordKeyModifier = KeyModifier::Control;
+#endif // __APPLE__
+
     //! Get a keyboard modifiers label.
     FTK_UI_API std::string getKeyModifierLabel(int);
 
@@ -243,6 +251,10 @@ namespace ftk
         //! The cursor position, in pixels from the top left of the window: the
         //! coordinates widget geometry is in.
         V2I         pos;
+        //! How many presses of the button this is, of ones close together in
+        //! time and place: one for a click, two for a double click, three
+        //! for a triple click. A release has its press's count.
+        int         clicks    = 1;
         //! Whether a pen made the event, and how hard it presses; see
         //! MouseMoveEvent.
         bool        pen       = false;

@@ -27,6 +27,7 @@ namespace ftk
         std::function<void(bool)> focusCallback;
 
         TextEditPos cursorStart;
+        bool multiClick = false;
         bool cursorVisible = false;
         std::chrono::steady_clock::time_point cursorTimer;
         V2I autoScroll;
@@ -397,7 +398,9 @@ namespace ftk
     {
         IMouseWidget::mouseMoveEvent(event);
         FTK_P();
-        if (MouseButton::Left == p.mousePress)
+        // A double or a triple click has made its selection, which a move
+        // before the release would take back to a drag from the press.
+        if (MouseButton::Left == p.mousePress && !p.multiClick)
         {
             event.accept = true;
             V2I autoScroll;
@@ -445,7 +448,21 @@ namespace ftk
             event.accept = true;
             p.mousePress = event.button;
             p.cursorStart = _getCursorPos(event.pos);
-            p.model->setCursor(p.cursorStart);
+            // A click puts the cursor there, a double click selects the
+            // word, and a triple click the line.
+            p.multiClick = event.clicks > 1;
+            if (2 == event.clicks)
+            {
+                p.model->selectWord(p.cursorStart);
+            }
+            else if (event.clicks > 2)
+            {
+                p.model->selectLine(p.cursorStart.line);
+            }
+            else
+            {
+                p.model->setCursor(p.cursorStart);
+            }
             takeKeyFocus();
         }
     }

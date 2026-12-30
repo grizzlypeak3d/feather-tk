@@ -30,6 +30,14 @@ namespace ftk
 {
     namespace
     {
+        // How soon one press follows another to be the same double or
+        // triple click.
+        const std::chrono::milliseconds multiClickTime(500);
+
+        // And how near, in points: the hand moves a little between clicks,
+        // and two clicks further apart are two places clicked.
+        const float multiClickDistance = 4.F;
+
         // Set FTK_TRACE_EVENTS to log key and mouse button dispatch: each
         // widget the event is offered to, in order, and which one accepted
         // it. The dispatch rules are subtle enough that when input goes to
@@ -116,6 +124,12 @@ namespace ftk
         bool tooltipsEnabled = true;
         bool keyFocusVisible = false;
         bool lastPressKey = false;
+        // The last mouse press, for counting the ones that follow it
+        // closely as double and triple clicks.
+        MouseButton clickButton = MouseButton::None;
+        V2I clickPos;
+        std::chrono::steady_clock::time_point clickTime;
+        int clickCount = 0;
         std::shared_ptr<Tooltip> tooltip;
         V2I tooltipPos;
         std::chrono::steady_clock::time_point tooltipTimer;
@@ -1355,7 +1369,29 @@ namespace ftk
         {
             p.lastPressKey = false;
         }
+        if (press)
+        {
+            // Another press of the same button, soon after the last and in
+            // about the same place, is the next click of a double or a
+            // triple click.
+            const auto now = std::chrono::steady_clock::now();
+            if (button == p.clickButton &&
+                now - p.clickTime < multiClickTime &&
+                length(p.cursorPos - p.clickPos) <=
+                    multiClickDistance * p.displayScale->get())
+            {
+                ++p.clickCount;
+            }
+            else
+            {
+                p.clickCount = 1;
+            }
+            p.clickButton = button;
+            p.clickPos = p.cursorPos;
+            p.clickTime = now;
+        }
         p.mouseClickEvent = MouseClickEvent(button, modifiers, p.cursorPos);
+        p.mouseClickEvent.clicks = std::max(p.clickCount, 1);
         p.mouseClickEvent.pen = p.penDown;
         p.mouseClickEvent.pressure = p.penDown ? p.penPressure : 1.F;
         p.mouseClickEvent.eraser = p.penDown && p.penEraser;

@@ -58,6 +58,76 @@ namespace ftk
                 FTK_CHECK(model->key(Key::A, static_cast<int>(commandKeyModifier)));
             }
             {
+                // By word: within a line as a line edit does, and from an
+                // end of a line on to the next line or back to the one
+                // before.
+                const int word = static_cast<int>(wordKeyModifier);
+                const int shift = static_cast<int>(KeyModifier::Shift);
+                auto model = TextEditModel::create(_context);
+                model->setText({ "one two", "", "three.four" });
+                model->setCursor(TextEditPos(0, 0));
+                model->key(Key::Right, word);
+                FTK_CHECK(TextEditPos(0, 3) == model->getCursor());
+                model->key(Key::Right, word);
+                FTK_CHECK(TextEditPos(0, 7) == model->getCursor());
+                model->key(Key::Right, word);
+                FTK_CHECK(TextEditPos(1, 0) == model->getCursor());
+                model->key(Key::Right, word);
+                FTK_CHECK(TextEditPos(2, 0) == model->getCursor());
+                model->key(Key::Right, word);
+                FTK_CHECK(TextEditPos(2, 5) == model->getCursor());
+                model->key(Key::Right, word | shift);
+                FTK_CHECK(TextEditPos(2, 10) == model->getCursor());
+                FTK_CHECK(TextEditSelection(TextEditPos(2, 5), TextEditPos(2, 10)) ==
+                    model->getSelection());
+                model->key(Key::Left, word);
+                FTK_CHECK(TextEditPos(2, 6) == model->getCursor());
+                FTK_CHECK(!model->getSelection().isValid());
+                model->key(Key::Left, word);
+                model->key(Key::Left, word);
+                FTK_CHECK(TextEditPos(1, 0) == model->getCursor());
+                model->key(Key::Left, word);
+                FTK_CHECK(TextEditPos(0, 7) == model->getCursor());
+                model->key(Key::Left, word);
+                FTK_CHECK(TextEditPos(0, 4) == model->getCursor());
+
+                // Backspace and Delete with the word modifier remove a
+                // word; at an end of a line they join it to its neighbor,
+                // as without the modifier.
+                model->key(Key::Delete, word);
+                FTK_CHECK(std::vector<std::string>({ "one ", "", "three.four" }) == model->getText());
+                model->key(Key::Backspace, word);
+                FTK_CHECK(std::vector<std::string>({ "", "", "three.four" }) == model->getText());
+                model->undo();
+                model->undo();
+                FTK_CHECK(std::vector<std::string>({ "one two", "", "three.four" }) == model->getText());
+                model->setCursor(TextEditPos(0, 7));
+                model->key(Key::Delete, word);
+                FTK_CHECK(std::vector<std::string>({ "one two", "three.four" }) == model->getText());
+                model->undo();
+
+                // Selecting the word at a position and a whole line, with
+                // the cursor at the end of each; nothing in an empty line.
+                model->selectWord(TextEditPos(2, 7));
+                FTK_CHECK(TextEditSelection(TextEditPos(2, 6), TextEditPos(2, 10)) ==
+                    model->getSelection());
+                FTK_CHECK(TextEditPos(2, 10) == model->getCursor());
+                model->selectWord(TextEditPos(2, 5));
+                FTK_CHECK(TextEditSelection(TextEditPos(2, 5), TextEditPos(2, 6)) ==
+                    model->getSelection());
+                model->selectLine(0);
+                FTK_CHECK(TextEditSelection(TextEditPos(0, 0), TextEditPos(0, 7)) ==
+                    model->getSelection());
+                FTK_CHECK(TextEditPos(0, 7) == model->getCursor());
+                model->clearSelection();
+                model->selectLine(1);
+                FTK_CHECK(!model->getSelection().isValid());
+                model->selectWord(TextEditPos(1, 0));
+                FTK_CHECK(!model->getSelection().isValid());
+                model->selectLine(10);
+                FTK_CHECK(!model->getSelection().isValid());
+            }
+            {
                 auto model = TextEditModel::create(_context);
                 std::vector<std::string> text =
                 {

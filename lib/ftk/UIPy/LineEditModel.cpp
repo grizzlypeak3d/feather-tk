@@ -57,6 +57,7 @@ namespace ftk
                 .def_prop_rw("selection", &LineEditModel::getSelection, &LineEditModel::setSelection, nb::rv_policy::copy)
                 .def("observeSelection", &LineEditModel::observeSelection)
                 .def("selectAll", &LineEditModel::selectAll)
+                .def("selectWord", &LineEditModel::selectWord)
                 .def("clearSelection", &LineEditModel::clearSelection)
                 .def("undo", &LineEditModel::undo)
                 .def("redo", &LineEditModel::redo)

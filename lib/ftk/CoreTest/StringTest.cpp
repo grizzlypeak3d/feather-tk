@@ -30,6 +30,65 @@ namespace ftk
             _compare();
             _convert();
             _filler();
+            _words();
+        }
+
+        void StringTest::_words()
+        {
+            // Words are letters, digits and underscores; a move goes over
+            // what is between them and then over one.
+            {
+                //                    0    5    10   15
+                const std::string s = "shot_010 final.exr";
+                FTK_CHECK(8 == wordNext(s, 0));
+                FTK_CHECK(8 == wordNext(s, 3));
+                FTK_CHECK(14 == wordNext(s, 8));
+                FTK_CHECK(18 == wordNext(s, 14));
+                FTK_CHECK(18 == wordNext(s, 18));
+                FTK_CHECK(18 == wordNext(s, 100));
+                FTK_CHECK(15 == wordPrev(s, 18));
+                FTK_CHECK(9 == wordPrev(s, 15));
+                FTK_CHECK(9 == wordPrev(s, 12));
+                FTK_CHECK(0 == wordPrev(s, 9));
+                FTK_CHECK(0 == wordPrev(s, 0));
+
+                // The run a position is in: a word, the space between two,
+                // or the punctuation between two.
+                FTK_CHECK(std::make_pair(size_t(0), size_t(8)) == wordRange(s, 0));
+                FTK_CHECK(std::make_pair(size_t(0), size_t(8)) == wordRange(s, 7));
+                FTK_CHECK(std::make_pair(size_t(8), size_t(9)) == wordRange(s, 8));
+                FTK_CHECK(std::make_pair(size_t(9), size_t(14)) == wordRange(s, 11));
+                FTK_CHECK(std::make_pair(size_t(14), size_t(15)) == wordRange(s, 14));
+                FTK_CHECK(std::make_pair(size_t(15), size_t(18)) == wordRange(s, 16));
+                // At the end, the last run.
+                FTK_CHECK(std::make_pair(size_t(15), size_t(18)) == wordRange(s, 18));
+            }
+            {
+                // Several spaces or marks are one run.
+                const std::string s = "a   b -- c";
+                FTK_CHECK(std::make_pair(size_t(1), size_t(4)) == wordRange(s, 2));
+                FTK_CHECK(std::make_pair(size_t(6), size_t(8)) == wordRange(s, 6));
+                FTK_CHECK(5 == wordNext(s, 1));
+                FTK_CHECK(4 == wordPrev(s, 9));
+            }
+            {
+                // Characters past ASCII are letters, and a move never lands
+                // inside one: "caf", a two byte e-acute, a space, a three
+                // byte kanji twice.
+                const std::string s = "caf\xC3\xA9 \xE6\x84\x9F\xE6\x84\x9F";
+                FTK_CHECK(5 == wordNext(s, 0));
+                FTK_CHECK(12 == wordNext(s, 5));
+                FTK_CHECK(6 == wordPrev(s, 12));
+                FTK_CHECK(0 == wordPrev(s, 5));
+                FTK_CHECK(std::make_pair(size_t(0), size_t(5)) == wordRange(s, 4));
+                FTK_CHECK(std::make_pair(size_t(6), size_t(12)) == wordRange(s, 8));
+            }
+            {
+                const std::string s;
+                FTK_CHECK(0 == wordNext(s, 0));
+                FTK_CHECK(0 == wordPrev(s, 0));
+                FTK_CHECK(std::make_pair(size_t(0), size_t(0)) == wordRange(s, 0));
+            }
         }
         
         void StringTest::_split()

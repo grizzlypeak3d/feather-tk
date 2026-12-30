@@ -137,6 +137,11 @@ namespace ftk
         FTK_UI_API void setSelection(const TextEditSelection&);
         //! Select all of the text.
         FTK_UI_API void selectAll();
+        //! Select the word at a position, or what is between words there,
+        //! and put the cursor at its end.
+        FTK_UI_API void selectWord(const TextEditPos&);
+        //! Select a line, and put the cursor at its end.
+        FTK_UI_API void selectLine(int);
         //! Clear the selection.
         FTK_UI_API void clearSelection();
 
@@ -179,7 +184,11 @@ namespace ftk
         //! Handle text input.
         FTK_UI_API void input(const std::string&);
 
-        //! Handle key input.
+        //! Handle key input. Left and Right move by a character, and by a
+        //! word with wordKeyModifier; Home and End go to the ends of the
+        //! line, as on macOS do Left and Right with the command key. Shift
+        //! extends the selection. Backspace and Delete remove a character,
+        //! or a word with wordKeyModifier.
         FTK_UI_API bool key(Key, int modifiers = 0);
 
         ///@}
@@ -202,6 +211,8 @@ namespace ftk
     private:
         TextEditPos _getNext(const TextEditPos&) const;
         TextEditPos _getPrev(const TextEditPos&) const;
+        TextEditPos _getNextWord(const TextEditPos&) const;
+        TextEditPos _getPrevWord(const TextEditPos&) const;
 
         TextEditSelection _getSelectAll() const;
         std::vector<std::string> _getSelection(const TextEditSelection&) const;
@@ -209,8 +220,8 @@ namespace ftk
         std::string _getTabSpaces() const;
 
         void _move(Key, int modifiers);
-        void _backspace();
-        void _delete();
+        void _backspace(bool word);
+        void _delete(bool word);
         void _return();
         void _tab(int modifiers);
 

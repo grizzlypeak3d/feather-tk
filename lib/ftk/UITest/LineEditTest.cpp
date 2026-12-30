@@ -254,6 +254,45 @@ namespace ftk
                     FTK_CHECK(!hasUndo);
                     FTK_CHECK(!hasRedo);
                 }
+
+                // A click puts the cursor in the text, a second one in the
+                // same place selects the word there, and a third all of the
+                // text. A click somewhere else starts again.
+                {
+                    auto clickEdit = LineEdit::create(_context, layout);
+                    clickEdit->setHStretch(Stretch::Expanding);
+                    clickEdit->setText("aaaaaaaaaaaaaaaaaaaaaaaa bbbb");
+                    app->tick();
+                    auto model = clickEdit->getModel();
+                    const Box2I& g = clickEdit->getGeometry();
+                    const V2I inWord(g.min.x + 40, g.min.y + g.h() / 2);
+                    window->click(inWord);
+                    app->tick();
+                    FTK_CHECK(!model->getSelection().isValid());
+                    FTK_CHECK(model->getCursor() > 0 && model->getCursor() < 24);
+                    window->click(inWord);
+                    app->tick();
+                    FTK_CHECK(LineEditSelection(0, 24) == model->getSelection());
+                    FTK_CHECK(24 == model->getCursor());
+                    // The press of a double click is not the start of a
+                    // drag: a move before the release leaves the word
+                    // selected.
+                    window->click(V2I(g.min.x + 60, inWord.y));
+                    app->tick();
+                    FTK_CHECK(!model->getSelection().isValid());
+                    window->click(inWord);
+                    window->press(inWord);
+                    window->hover(inWord + V2I(1, 0));
+                    window->release(inWord + V2I(1, 0));
+                    app->tick();
+                    FTK_CHECK(LineEditSelection(0, 24) == model->getSelection());
+                    window->click(inWord);
+                    app->tick();
+                    FTK_CHECK(LineEditSelection(0, 29) == model->getSelection());
+                    window->click(V2I(g.min.x + 80, inWord.y));
+                    app->tick();
+                    FTK_CHECK(!model->getSelection().isValid());
+                }
             }
         }
     }

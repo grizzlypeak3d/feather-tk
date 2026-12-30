@@ -274,6 +274,38 @@ namespace ftk
         p.selection->setIfChanged(_getSelectAll());
     }
 
+    void TextEditModel::selectWord(const TextEditPos& value)
+    {
+        FTK_P();
+        const auto& text = p.text->get();
+        if (value.line >= 0 &&
+            value.line < static_cast<int>(text.size()) &&
+            !text[value.line].empty())
+        {
+            const std::string& line = text[value.line];
+            const auto range = wordRange(line, clamp(value.chr, 0, static_cast<int>(line.size())));
+            const TextEditPos end(value.line, static_cast<int>(range.second));
+            p.cursor->setIfChanged(end);
+            p.selection->setIfChanged(TextEditSelection(
+                TextEditPos(value.line, static_cast<int>(range.first)),
+                end));
+        }
+    }
+
+    void TextEditModel::selectLine(int value)
+    {
+        FTK_P();
+        const auto& text = p.text->get();
+        if (value >= 0 &&
+            value < static_cast<int>(text.size()) &&
+            !text[value].empty())
+        {
+            const TextEditPos end(value, static_cast<int>(text[value].size()));
+            p.cursor->setIfChanged(end);
+            p.selection->setIfChanged(TextEditSelection(TextEditPos(value, 0), end));
+        }
+    }
+
     void TextEditModel::clearSelection()
     {
         FTK_P();
@@ -414,14 +446,14 @@ namespace ftk
         case Key::Backspace:
             if (!readOnly)
             {
-                _backspace();
+                _backspace(checkKeyModifier(wordKeyModifier, modifiers));
                 out = true;
             }
             break;
         case Key::Delete:
             if (!readOnly)
             {
-                _delete();
+                _delete(checkKeyModifier(wordKeyModifier, modifiers));
                 out = true;
             }
             break;
@@ -571,6 +603,48 @@ namespace ftk
         return out;
     }
 
+    TextEditPos TextEditModel::_getNextWord(const TextEditPos& value) const
+    {
+        FTK_P();
+        TextEditPos out = value;
+        const auto& text = p.text->get();
+        if (out.line >= 0 &&
+            out.line < static_cast<int>(text.size()))
+        {
+            // Within the line; from its end, on to the next line.
+            if (out.chr < static_cast<int>(text[out.line].size()))
+            {
+                out.chr = static_cast<int>(wordNext(text[out.line], out.chr));
+            }
+            else
+            {
+                out = _getNext(value);
+            }
+        }
+        return out;
+    }
+
+    TextEditPos TextEditModel::_getPrevWord(const TextEditPos& value) const
+    {
+        FTK_P();
+        TextEditPos out = value;
+        const auto& text = p.text->get();
+        if (out.line >= 0 &&
+            out.line < static_cast<int>(text.size()))
+        {
+            // Within the line; from its start, back to the line before.
+            if (out.chr > 0)
+            {
+                out.chr = static_cast<int>(wordPrev(text[out.line], out.chr));
+            }
+            else
+            {
+                out = _getPrev(value);
+            }
+        }
+        return out;
+    }
+
     TextEditSelection TextEditModel::_getSelectAll() const
     {
         FTK_P();
@@ -621,7 +695,9 @@ namespace ftk
         const auto& text = p.text->get();
         TextEditPos cursor = p.cursor->get();
         TextEditSelection selection = p.selection->get();
-        if (static_cast<int>(KeyModifier::Shift) == modifiers)
+        const bool shift = checkKeyModifier(KeyModifier::Shift, modifiers);
+        const bool word = checkKeyModifier(wordKeyModifier, modifiers);
+        if (shift)
         {
             if (!selection.isValid())
             {
@@ -633,13 +709,29 @@ namespace ftk
             selection = TextEditSelection();
         }
 
+#if defined(__APPLE__)
+        // The command key with an arrow goes to that end of the line, for
+        // the keyboards that have no Home and End.
+        if (checkKeyModifier(commandKeyModifier, modifiers))
+        {
+            if (Key::Left == key)
+            {
+                key = Key::Home;
+            }
+            else if (Key::Right == key)
+            {
+                key = Key::End;
+            }
+        }
+#endif // __APPLE__
+
         switch (key)
         {
         case Key::Left:
-            cursor = _getPrev(cursor);
+            cursor = word ? _getPrevWord(cursor) : _getPrev(cursor);
             break;
         case Key::Right:
-            cursor = _getNext(cursor);
+            cursor = word ? _getNextWord(cursor) : _getNext(cursor);
             break;
 
         case Key::Up:
@@ -697,7 +789,7 @@ namespace ftk
         default: break;
         }
 
-        if (static_cast<int>(KeyModifier::Shift) == modifiers)
+        if (shift)
         {
             selection.second = cursor;
         }
@@ -705,7 +797,7 @@ namespace ftk
         p.selection->setIfChanged(selection);
     }
 
-    void TextEditModel::_backspace()
+    void TextEditModel::_backspace(bool word)
     {
         FTK_P();
         const TextEditPos cursor = p.cursor->get();
@@ -717,7 +809,7 @@ namespace ftk
         }
         else
         {
-            const TextEditPos prev = _getPrev(cursor);
+            const TextEditPos prev = word ? _getPrevWord(cursor) : _getPrev(cursor);
             if (cursor != prev)
             {
                 _replace(TextEditSelection(cursor, prev), {}, prev, TextEditSelection());
@@ -725,7 +817,7 @@ namespace ftk
         }
     }
 
-    void TextEditModel::_delete()
+    void TextEditModel::_delete(bool word)
     {
         FTK_P();
         const TextEditPos cursor = p.cursor->get();
@@ -737,7 +829,7 @@ namespace ftk
         }
         else
         {
-            const TextEditPos next = _getNext(cursor);
+            const TextEditPos next = word ? _getNextWord(cursor) : _getNext(cursor);
             if (cursor != next)
             {
                 _replace(TextEditSelection(cursor, next), {}, cursor, TextEditSelection());

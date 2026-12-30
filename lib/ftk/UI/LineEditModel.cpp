@@ -240,6 +240,20 @@ namespace ftk
         p.selection->setIfChanged(selection);
     }
 
+    void LineEditModel::selectWord(int value)
+    {
+        FTK_P();
+        const auto& text = p.text->get();
+        if (!text.empty())
+        {
+            const auto range = wordRange(text, clamp(value, 0, static_cast<int>(text.size())));
+            p.cursor->setIfChanged(static_cast<int>(range.second));
+            p.selection->setIfChanged(LineEditSelection(
+                static_cast<int>(range.first),
+                static_cast<int>(range.second)));
+        }
+    }
+
     void LineEditModel::clearSelection()
     {
         FTK_P();
@@ -383,14 +397,14 @@ namespace ftk
         case Key::Backspace:
             if (!p.readOnly->get())
             {
-                _backspace();
+                _backspace(checkKeyModifier(wordKeyModifier, modifiers));
                 out = true;
             }
             break;
         case Key::Delete:
             if (!p.readOnly->get())
             {
-                _delete();
+                _delete(checkKeyModifier(wordKeyModifier, modifiers));
                 out = true;
             }
             break;
@@ -488,7 +502,9 @@ namespace ftk
         FTK_P();
         int cursor = p.cursor->get();
         LineEditSelection selection = p.selection->get();
-        if (static_cast<int>(KeyModifier::Shift) == modifiers)
+        const bool shift = checkKeyModifier(KeyModifier::Shift, modifiers);
+        const bool word = checkKeyModifier(wordKeyModifier, modifiers);
+        if (shift)
         {
             if (!selection.isValid())
             {
@@ -500,14 +516,34 @@ namespace ftk
             selection = LineEditSelection();
         }
 
+#if defined(__APPLE__)
+        // The command key with an arrow goes to that end of the line, for
+        // the keyboards that have no Home and End.
+        if (checkKeyModifier(commandKeyModifier, modifiers))
+        {
+            if (Key::Left == key)
+            {
+                key = Key::Home;
+            }
+            else if (Key::Right == key)
+            {
+                key = Key::End;
+            }
+        }
+#endif // __APPLE__
+
         const auto& text = p.text->get();
         switch (key)
         {
         case Key::Left:
-            cursor = static_cast<int>(utf8Prev(text, cursor));
+            cursor = static_cast<int>(word ?
+                wordPrev(text, cursor) :
+                utf8Prev(text, cursor));
             break;
         case Key::Right:
-            cursor = static_cast<int>(utf8Next(text, cursor));
+            cursor = static_cast<int>(word ?
+                wordNext(text, cursor) :
+                utf8Next(text, cursor));
             break;
 
         case Key::Home:
@@ -520,7 +556,7 @@ namespace ftk
         default: break;
         }
 
-        if (static_cast<int>(KeyModifier::Shift) == modifiers)
+        if (shift)
         {
             selection.second = cursor;
         }
@@ -528,7 +564,7 @@ namespace ftk
         p.selection->setIfChanged(selection);
     }
 
-    void LineEditModel::_backspace()
+    void LineEditModel::_backspace(bool word)
     {
         FTK_P();
         const int cursor = p.cursor->get();
@@ -545,7 +581,9 @@ namespace ftk
         }
         else
         {
-            const int prev = static_cast<int>(utf8Prev(p.text->get(), cursor));
+            const int prev = static_cast<int>(word ?
+                wordPrev(p.text->get(), cursor) :
+                utf8Prev(p.text->get(), cursor));
             if (cursor != prev)
             {
                 _edit(prev, cursor - prev, std::string(), prev, LineEditSelection());
@@ -553,7 +591,7 @@ namespace ftk
         }
     }
 
-    void LineEditModel::_delete()
+    void LineEditModel::_delete(bool word)
     {
         FTK_P();
         const int cursor = p.cursor->get();
@@ -570,7 +608,9 @@ namespace ftk
         }
         else
         {
-            const int next = static_cast<int>(utf8Next(p.text->get(), cursor));
+            const int next = static_cast<int>(word ?
+                wordNext(p.text->get(), cursor) :
+                utf8Next(p.text->get(), cursor));
             if (cursor != next)
             {
                 _edit(cursor, next - cursor, std::string(), cursor, LineEditSelection());
