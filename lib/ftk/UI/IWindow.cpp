@@ -69,7 +69,9 @@ namespace ftk
     FTK_ENUM_IMPL(
         CursorShape,
         "Arrow",
-        "Crosshair");
+        "Crosshair",
+        "Hand",
+        "Move");
 
     struct IWindow::Private
     {

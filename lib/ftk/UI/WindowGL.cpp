@@ -487,6 +487,21 @@ namespace ftk
             case CursorShape::Crosshair:
                 id = SDL_SYSTEM_CURSOR_CROSSHAIR;
                 break;
+#if defined(FTK_SDL2)
+            case CursorShape::Hand:
+                id = SDL_SYSTEM_CURSOR_HAND;
+                break;
+            case CursorShape::Move:
+                id = SDL_SYSTEM_CURSOR_SIZEALL;
+                break;
+#elif defined(FTK_SDL3)
+            case CursorShape::Hand:
+                id = SDL_SYSTEM_CURSOR_POINTER;
+                break;
+            case CursorShape::Move:
+                id = SDL_SYSTEM_CURSOR_MOVE;
+                break;
+#endif // FTK_SDL2
             default: break;
             }
             cursor = SDL_CreateSystemCursor(id);

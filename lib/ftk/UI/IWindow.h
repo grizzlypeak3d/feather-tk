@@ -54,6 +54,8 @@ namespace ftk
     {
         Arrow,
         Crosshair,
+        Hand,
+        Move,
 
         Count,
         First = Arrow
