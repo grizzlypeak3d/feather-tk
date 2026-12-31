@@ -198,6 +198,32 @@ namespace ftk
             FTK_CHECK(std::abs(pixel.g - .5F) < .001F);
             FTK_CHECK(std::abs(pixel.b - 1.5F) < .001F);
             FTK_CHECK(std::abs(pixel.a - 1.F) < .001F);
+            // A box of them comes back as their average: the right half
+            // another color, the whole buffer is half way between, and the
+            // part of a box that is off the buffer is left out.
+            {
+                OffscreenBufferBinding binding(buffer);
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(2, 0, 2, 4);
+                glClearColor(.75F, .5F, .5F, 1.F);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glDisable(GL_SCISSOR_TEST);
+            }
+            const Color4F all = buffer->getPixelAverage(Box2I(0, 0, 4, 4));
+            FTK_CHECK(std::abs(all.r - .5F) < .001F);
+            FTK_CHECK(std::abs(all.g - .5F) < .001F);
+            FTK_CHECK(std::abs(all.b - 1.F) < .001F);
+            const Color4F left = buffer->getPixelAverage(Box2I(-4, -4, 6, 6));
+            FTK_CHECK(std::abs(left.r - .25F) < .001F);
+            const Color4F one = buffer->getPixelAverage(Box2I(3, 1, 1, 1));
+            FTK_CHECK(std::abs(one.r - .75F) < .001F);
+            const Color4F outside = buffer->getPixelAverage(Box2I(8, 8, 2, 2));
+            FTK_CHECK(0.F == outside.r && 0.F == outside.a);
+            {
+                OffscreenBufferBinding binding(buffer);
+                glClearColor(.25F, .5F, 1.5F, 1.F);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
             // Read as eight bits, it is clamped and scaled, every row alike.
             FTK_CHECK(OffscreenBuffer::canRead(ImageType::RGBA_U8));
             auto image = buffer->read(ImageInfo(Size2I(4, 4), ImageType::RGBA_U8));

@@ -691,9 +691,22 @@ namespace ftk
 
         Color4F OffscreenBuffer::getPixel(const V2I& pos)
         {
+            return getPixelAverage(Box2I(pos, pos));
+        }
+
+        Color4F OffscreenBuffer::getPixelAverage(const Box2I& value)
+        {
             FTK_P();
             Color4F out;
-            float sample[4] = { 0.F, 0.F, 0.F, 0.F };
+            const Box2I box = intersect(
+                value,
+                Box2I(0, 0, p.info.size.w, p.info.size.h));
+            if (box.w() < 1 || box.h() < 1)
+            {
+                return out;
+            }
+            const size_t count = static_cast<size_t>(box.w()) * box.h();
+            std::vector<float> samples(count * 4, 0.F);
             OffscreenBufferBinding binding(shared_from_this());
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
             if (!isGLES())
@@ -703,18 +716,26 @@ namespace ftk
             }
             // OpenGL counts rows from the bottom.
             glReadPixels(
-                pos.x,
-                p.info.size.h - 1 - pos.y,
-                1,
-                1,
+                box.min.x,
+                p.info.size.h - 1 - box.max.y,
+                box.w(),
+                box.h(),
                 GL_RGBA,
                 GL_FLOAT,
-                sample);
+                samples.data());
             auto finite = [](float v) { return std::isnan(v) || std::isinf(v) ? 0.F : v; };
-            out.r = finite(sample[0]);
-            out.g = finite(sample[1]);
-            out.b = finite(sample[2]);
-            out.a = finite(sample[3]);
+            double sum[4] = { 0.0, 0.0, 0.0, 0.0 };
+            for (size_t i = 0; i < count; ++i)
+            {
+                for (size_t c = 0; c < 4; ++c)
+                {
+                    sum[c] += finite(samples[i * 4 + c]);
+                }
+            }
+            out.r = static_cast<float>(sum[0] / count);
+            out.g = static_cast<float>(sum[1] / count);
+            out.b = static_cast<float>(sum[2] / count);
+            out.a = static_cast<float>(sum[3] / count);
             return out;
         }
 

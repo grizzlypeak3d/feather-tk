@@ -3,6 +3,8 @@
 
 #include <ftk/GPU/OffscreenBuffer.h>
 
+#include <cmath>
+
 #include <ftk/GPU/System.h>
 #include <ftk/GPU/Texture.h>
 
@@ -593,22 +595,30 @@ namespace ftk
 
         Color4F OffscreenBuffer::getPixel(const V2I& pos) const
         {
+            return getPixelAverage(Box2I(pos, pos));
+        }
+
+        Color4F OffscreenBuffer::getPixelAverage(const Box2I& value) const
+        {
             FTK_P();
             Color4F out;
-            if (pos.x < 0 || pos.y < 0 || pos.x >= p.size.w || pos.y >= p.size.h)
+            const Box2I box = intersect(
+                value,
+                Box2I(0, 0, p.size.w, p.size.h));
+            if (box.w() < 1 || box.h() < 1)
             {
                 return out;
             }
-            // The one pixel, drawn into a float texture of its own: nothing
-            // else has to be read back, and what comes back is floats
-            // whatever the buffer holds.
+            // The box, drawn into a float texture of its own: nothing else
+            // has to be read back, and what comes back is floats whatever
+            // the buffer holds.
             SDL_GPUDevice* device = p.system->getDevice();
             SDL_GPUTextureCreateInfo info = {};
             info.type = SDL_GPU_TEXTURETYPE_2D;
             info.format = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT;
             info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-            info.width = 1;
-            info.height = 1;
+            info.width = box.w();
+            info.height = box.h();
             info.layer_count_or_depth = 1;
             info.num_levels = 1;
             SDL_GPUTexture* tmp = SDL_CreateGPUTexture(device, &info);
@@ -619,20 +629,34 @@ namespace ftk
             SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(device);
             SDL_GPUBlitInfo blit = {};
             blit.source.texture = p.texture;
-            blit.source.x = pos.x;
-            blit.source.y = pos.y;
-            blit.source.w = 1;
-            blit.source.h = 1;
+            blit.source.x = box.min.x;
+            blit.source.y = box.min.y;
+            blit.source.w = box.w();
+            blit.source.h = box.h();
             blit.destination.texture = tmp;
-            blit.destination.w = 1;
-            blit.destination.h = 1;
+            blit.destination.w = box.w();
+            blit.destination.h = box.h();
             blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
             blit.filter = SDL_GPU_FILTER_NEAREST;
             SDL_BlitGPUTexture(cmd, &blit);
-            const auto image = download(device, cmd, tmp, Size2I(1, 1), ImageType::RGBA_F32);
+            const auto image = download(device, cmd, tmp, box.size(), ImageType::RGBA_F32);
             SDL_ReleaseGPUTexture(device, tmp);
             const float* data = reinterpret_cast<const float*>(image->getData());
-            out = Color4F(data[0], data[1], data[2], data[3]);
+            const size_t count = static_cast<size_t>(box.w()) * box.h();
+            double sum[4] = { 0.0, 0.0, 0.0, 0.0 };
+            for (size_t i = 0; i < count; ++i)
+            {
+                for (size_t c = 0; c < 4; ++c)
+                {
+                    const float v = data[i * 4 + c];
+                    sum[c] += std::isnan(v) || std::isinf(v) ? 0.F : v;
+                }
+            }
+            out = Color4F(
+                static_cast<float>(sum[0] / count),
+                static_cast<float>(sum[1] / count),
+                static_cast<float>(sum[2] / count),
+                static_cast<float>(sum[3] / count));
             return out;
         }
 

@@ -722,7 +722,14 @@ namespace
         render->end();
         const Color4F left = buffer->getPixel(V2I(4, 8));
         const Color4F right = buffer->getPixel(V2I(12, 8));
-        const bool out = 2 == refused && left.r < .01F && right.r > .99F;
+        // A box of pixels comes back as their average: half of them red,
+        // and the part of a box that is off the buffer left out.
+        const Color4F all = buffer->getPixelAverage(Box2I(0, 0, 16, 16));
+        const Color4F edge = buffer->getPixelAverage(Box2I(12, -4, 16, 8));
+        const bool average =
+            std::abs(all.r - .5F) < .01F &&
+            edge.r > .99F;
+        const bool out = 2 == refused && left.r < .01F && right.r > .99F && average;
         std::cout << "Larger than a texture: " << (out ? "refused" : "not refused") << std::endl;
         return out;
     }

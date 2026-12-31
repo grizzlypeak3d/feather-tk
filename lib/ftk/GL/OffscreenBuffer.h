@@ -6,6 +6,8 @@
 #include <ftk/GL/Export.h>
 #include <ftk/GL/Texture.h>
 
+#include <ftk/Core/Box.h>
+
 #include <sstream>
 
 namespace ftk
@@ -160,6 +162,11 @@ namespace ftk
             //! Read one pixel back, counted from the top left, as it is:
             //! values past one and below zero are kept.
             FTK_GL_API Color4F getPixel(const V2I&);
+
+            //! Read a box of pixels back and get their average, as
+            //! getPixel() gets one. The part of the box that is outside
+            //! the buffer is left out, and a box wholly outside gives zero.
+            FTK_GL_API Color4F getPixelAverage(const Box2I&);
 
             //! Get the number of objects currenty instantiated.
             FTK_GL_API static size_t getObjectCount();
