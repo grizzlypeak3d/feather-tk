@@ -284,7 +284,8 @@ namespace ftk
         //! Get whether this sequence is missing frames within its range.
         bool isPartialSeq() const;
 
-        //! Get whether this has a sequence wildcard ('#').
+        //! Get whether this has a sequence wildcard: a '#', or a run of
+        //! them that gives the padding ("render.####.exr").
         bool hasSeqWildcard() const;
 
         //! Get a file name with the given frame number.

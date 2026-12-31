@@ -636,6 +636,14 @@ namespace ftk
                 FTK_CHECK("render.1.exr" == p.get());
             }
             {
+                // A run of '#' is a wildcard too, and gives the padding.
+                const Path p("render.####.exr");
+                FTK_CHECK(p.hasSeqWildcard());
+                FTK_CHECK(4 == p.getPad());
+                FTK_CHECK(!Path("render.0001.exr").hasSeqWildcard());
+                FTK_CHECK(!Path("render.exr").hasSeqWildcard());
+            }
+            {
                 Path p("render.1.exr");
                 p.setProtocol("file://");
                 FTK_CHECK("file://render.1.exr" == p.get());

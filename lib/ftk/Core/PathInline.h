@@ -136,7 +136,8 @@ namespace ftk
 
     inline bool Path::hasSeqWildcard() const
     {
-        return "#" == getNum();
+        const std::string num = getNum();
+        return !num.empty() && std::string::npos == num.find_first_not_of('#');
     }
 
     inline std::string Path::getFrame(int64_t frame, bool dir) const
