@@ -46,6 +46,14 @@ namespace ftk
         //! Set the path.
         FTK_UI_API void setPath(const Path&);
 
+        //! Get what the browser is opened for.
+        FTK_UI_API const std::string& getPurpose() const;
+
+        //! Set what the browser is opened for, which is what its directory
+        //! is remembered by while the path is empty; see
+        //! FileBrowserOpenOptions::purpose.
+        FTK_UI_API void setPurpose(const std::string&);
+
         //! Set the callback.
         FTK_UI_API void setCallback(const std::function<void(const Path&)>&);
 

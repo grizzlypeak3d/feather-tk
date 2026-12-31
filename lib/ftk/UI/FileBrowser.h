@@ -12,6 +12,7 @@
 
 #include <filesystem>
 #include <future>
+#include <map>
 
 namespace ftk
 {
@@ -407,8 +408,15 @@ namespace ftk
         std::string           title = "Open";
 
         //! The directory to open at. Empty stays wherever the browser was
-        //! last left.
+        //! last left, or where one with the same purpose was.
         std::filesystem::path path;
+
+        //! What the browser is opened for ("Media", "LUT"), to remember
+        //! the directory by: with no path given, the browser opens in the
+        //! directory a file was last chosen from for the same purpose,
+        //! rather than wherever any browser was last left. Empty remembers
+        //! nothing of its own. See FileBrowserSystem::getDirs().
+        std::string purpose;
 
         //! Whether a file is opened or saved, or a directory chosen.
         FileBrowserMode       mode = FileBrowserMode::Open;
@@ -537,6 +545,14 @@ namespace ftk
         //! Set the recent directories model, for an application that keeps
         //! the list between runs.
         FTK_UI_API void setRecentDirsModel(const std::shared_ptr<RecentFilesModel>&);
+
+        //! Get the directory a file was last chosen from for each purpose;
+        //! see FileBrowserOpenOptions::purpose.
+        FTK_UI_API const std::map<std::string, std::filesystem::path>& getDirs() const;
+
+        //! Set the directories of the purposes, for an application that
+        //! keeps them between runs.
+        FTK_UI_API void setDirs(const std::map<std::string, std::filesystem::path>&);
 
         //! Get the thumbnails.
         FTK_UI_API const std::shared_ptr<IFileBrowserThumbnails>& getThumbnails() const;

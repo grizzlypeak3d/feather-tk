@@ -72,6 +72,8 @@ namespace ftk
         std::shared_ptr<FileBrowserModel> model;
         //! The directories chosen in, which is what the recent list shows.
         std::shared_ptr<RecentFilesModel> recentDirsModel;
+        //! The directory last chosen from, for each purpose.
+        std::map<std::string, std::filesystem::path> dirs;
         std::shared_ptr<IFileBrowserThumbnails> thumbnails;
 
         std::shared_ptr<FileBrowser> fileBrowser;
@@ -151,6 +153,51 @@ namespace ftk
         const FileBrowserOpenOptions& options)
     {
         FTK_P();
+        if (!options.purpose.empty())
+        {
+            // Opened where a file was last chosen for this purpose, unless
+            // the caller says where, and the directory of what is chosen
+            // this time kept for the next.
+            FileBrowserOpenOptions named = options;
+            named.purpose.clear();
+            if (named.path.empty())
+            {
+                const auto i = p.dirs.find(options.purpose);
+                std::error_code ec;
+                if (i != p.dirs.end() &&
+                    std::filesystem::is_directory(i->second, ec))
+                {
+                    named.path = i->second;
+                }
+            }
+            const std::string purpose = options.purpose;
+            const FileBrowserMode mode = options.mode;
+            open(
+                window,
+                [this, callback, purpose, mode](const std::vector<Path>& value)
+                {
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+                    // Saving there is to a temporary file first, which is
+                    // not a place to come back to.
+                    const bool remember = mode != FileBrowserMode::Save;
+#else // TARGET_OS_IPHONE
+                    const bool remember = true;
+#endif // TARGET_OS_IPHONE
+                    if (remember && !value.empty())
+                    {
+                        const std::string dir = FileBrowserMode::Dir == mode ?
+                            value.front().get() :
+                            value.front().getDir();
+                        if (!dir.empty())
+                        {
+                            _p->dirs[purpose] = toFileSystem(dir);
+                        }
+                    }
+                    callback(value);
+                },
+                named);
+            return;
+        }
         bool native = p.native && !options.builtIn;
 #if defined(FTK_NFD) && defined(_WIN32)
         // Not over a full screen window: Windows can show such a window
@@ -686,6 +733,16 @@ namespace ftk
                 p.recentDirsModel->addRecent(Path(dir));
             }
         }
+    }
+
+    const std::map<std::string, std::filesystem::path>& FileBrowserSystem::getDirs() const
+    {
+        return _p->dirs;
+    }
+
+    void FileBrowserSystem::setDirs(const std::map<std::string, std::filesystem::path>& value)
+    {
+        _p->dirs = value;
     }
 
     const std::shared_ptr<IFileBrowserThumbnails>& FileBrowserSystem::getThumbnails() const

@@ -41,6 +41,7 @@ namespace ftk
                 .def(nb::init<>())
                 .def_rw("title", &FileBrowserOpenOptions::title)
                 .def_rw("path", &FileBrowserOpenOptions::path)
+                .def_rw("purpose", &FileBrowserOpenOptions::purpose)
                 .def_rw("mode", &FileBrowserOpenOptions::mode)
                 .def_rw("fileName", &FileBrowserOpenOptions::fileName)
                 .def_rw("extensions", &FileBrowserOpenOptions::extensions)
@@ -152,7 +153,11 @@ namespace ftk
                 .def_prop_rw(
                     "recentDirsModel",
                     &FileBrowserSystem::getRecentDirsModel,
-                    &FileBrowserSystem::setRecentDirsModel);
+                    &FileBrowserSystem::setRecentDirsModel)
+                .def_prop_rw(
+                    "dirs",
+                    &FileBrowserSystem::getDirs,
+                    &FileBrowserSystem::setDirs);
 
             m.def("to_json",
                 [](const FileBrowserOptions& value)

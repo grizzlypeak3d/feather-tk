@@ -35,6 +35,7 @@ namespace ftk
     {
         FileBrowserMode mode = FileBrowserMode::Open;
         Path path;
+        std::string purpose;
 
         std::shared_ptr<LineEdit> lineEdit;
         std::shared_ptr<ToolButton> browseButton;
@@ -128,6 +129,16 @@ namespace ftk
         return out;
     }
 
+    const std::string& FileEdit::getPurpose() const
+    {
+        return _p->purpose;
+    }
+
+    void FileEdit::setPurpose(const std::string& value)
+    {
+        _p->purpose = value;
+    }
+
     const Path& FileEdit::getPath() const
     {
         return _p->path;
@@ -197,6 +208,7 @@ namespace ftk
                     path = path.parent_path();
                 }
                 options.path = path;
+                options.purpose = p.purpose;
                 options.mode = p.mode;
                 fileBrowserSystem->open(
                     getWindow(),

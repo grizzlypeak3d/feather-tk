@@ -51,6 +51,10 @@ namespace ftk
                     {
                         w->setPath(Path(s));
                     })
+                .def_prop_rw(
+                    "purpose",
+                    &FileEdit::getPurpose,
+                    &FileEdit::setPurpose)
                 .def("setCallback", &FileEdit::setCallback);
         }
     }

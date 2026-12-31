@@ -940,6 +940,97 @@ namespace ftk
                 system->setRecentDirsModel(RecentFilesModel::create(_context));
             }
 
+            // A purpose remembers the directory its last choice was made
+            // in, apart from the other purposes and from where the browser
+            // was last left.
+            {
+                const std::filesystem::path other = path / "other";
+                std::filesystem::create_directories(other);
+                {
+                    std::ofstream os(other / "other.txt");
+                    os << "other" << std::endl;
+                }
+                const auto choose = [&](const FileBrowserOpenOptions& options)
+                {
+                    system->open(window, [](const std::vector<Path>&) {}, options);
+                    app->tick();
+                    auto chooseWindow = app->getWindows().back();
+                    auto chooseWidget = _find<FileBrowserWidget>(chooseWindow);
+                    FTK_CHECK(chooseWidget);
+                    auto chooseView = chooseWidget->getView();
+                    _listed(app, chooseView);
+                    // The last entry: a file, with the directories first.
+                    KeyEvent key(Key::End, 0, V2I());
+                    chooseView->keyPressEvent(key);
+                    _click(chooseWindow, "Ok");
+                    app->tick();
+                    app->tick();
+                };
+                FTK_CHECK(system->getDirs().empty());
+
+                // Without a purpose nothing is remembered.
+                choose(openOptions);
+                FTK_CHECK(system->getDirs().empty());
+
+                // Each purpose keeps the directory of its own choice.
+                FileBrowserOpenOptions a = openOptions;
+                a.purpose = "A";
+                choose(a);
+                FileBrowserOpenOptions b = openOptions;
+                b.purpose = "B";
+                b.path = other;
+                choose(b);
+                const auto dirs = system->getDirs();
+                for (const auto& i : dirs)
+                {
+                    _print(Format("Purpose {0}: {1}").
+                        arg(i.first).
+                        arg(fromFileSystem(i.second)));
+                }
+                FTK_CHECK(2 == dirs.size());
+                const auto equivalent = [](
+                    const std::filesystem::path& x,
+                    const std::filesystem::path& y)
+                {
+                    std::error_code ec;
+                    return std::filesystem::equivalent(x, y, ec);
+                };
+                FTK_CHECK(dirs.count("A") && equivalent(dirs.at("A"), path));
+                FTK_CHECK(dirs.count("B") && equivalent(dirs.at("B"), other));
+
+                // The browser was left in the other directory; opened for
+                // the first purpose with no path, it is back in that one's.
+                FTK_CHECK(equivalent(system->getModel()->getPath(), other));
+                FileBrowserOpenOptions again;
+                again.purpose = "A";
+                system->open(window, [](const std::vector<Path>&) {}, again);
+                app->tick();
+                FTK_CHECK(equivalent(system->getModel()->getPath(), path));
+                system->close();
+                app->tick();
+                app->tick();
+
+                // A path that is given is where it opens, whatever is
+                // remembered; and a directory that has gone is not used.
+                FileBrowserOpenOptions given;
+                given.purpose = "A";
+                given.path = other;
+                system->open(window, [](const std::vector<Path>&) {}, given);
+                app->tick();
+                FTK_CHECK(equivalent(system->getModel()->getPath(), other));
+                system->close();
+                app->tick();
+                app->tick();
+                system->setDirs({ { "A", path / "gone" } });
+                system->open(window, [](const std::vector<Path>&) {}, again);
+                app->tick();
+                FTK_CHECK(equivalent(system->getModel()->getPath(), other));
+                system->close();
+                app->tick();
+                app->tick();
+                system->setDirs({});
+            }
+
             // Closing one that is not open is not an error: an application
             // does this when its own window goes away.
             system->close();
