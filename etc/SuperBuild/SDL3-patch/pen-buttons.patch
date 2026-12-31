@@ -1,0 +1,29 @@
+diff --git a/src/video/cocoa/SDL_cocoapen.m b/src/video/cocoa/SDL_cocoapen.m
+index 91429ae7e..23fde207a 100644
+--- a/src/video/cocoa/SDL_cocoapen.m
++++ b/src/video/cocoa/SDL_cocoapen.m
+@@ -130,7 +130,23 @@ static void Cocoa_HandlePenPointEvent(SDL_CocoaWindowData *_data, NSEvent *event
+     }
+ 
+     const SDL_PenID pen = handle->pen;
+-    const NSEventButtonMask buttons = [event buttonMask];
++    NSEventButtonMask buttons = [event buttonMask];
++
++    // A button press says which button it is for, and the tablet's mask can
++    // lag behind it: a Wacom side button set to the middle click arrives as a
++    // press of button 2 whose mask still says button 1, corrected on the next
++    // event, so every middle click began with a right click.
++    const NSEventType type = [event type];
++    if ((type == NSEventTypeRightMouseDown) || (type == NSEventTypeOtherMouseDown)) {
++        const NSEventButtonMask sides = NSEventButtonMaskPenLowerSide | NSEventButtonMaskPenUpperSide;
++        const NSInteger number = [event buttonNumber];
++        const NSEventButtonMask pressed =
++            (number == 1) ? NSEventButtonMaskPenLowerSide :
++            ((number == 2) ? NSEventButtonMaskPenUpperSide : 0);
++        if (pressed && !(buttons & pressed)) {
++            buttons = (buttons & ~sides) | pressed;
++        }
++    }
+     const NSPoint tilt = [event tilt];
+     const NSPoint point = [event locationInWindow];
+     const bool is_touching = (buttons & NSEventButtonMaskPenTip) != 0;
