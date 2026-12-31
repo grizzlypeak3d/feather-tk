@@ -8,11 +8,14 @@
 #include <ftk/UI/RowLayout.h>
 #include <ftk/UI/ToolButton.h>
 
+#include <algorithm>
+
 namespace ftk
 {
     struct ChoiceToolButton::Private
     {
         std::vector<std::shared_ptr<Action> > actions;
+        std::vector<size_t> dividers;
         size_t last = 0;
         std::shared_ptr<ToolButton> button;
         std::shared_ptr<ToolButton> menuButton;
@@ -117,6 +120,16 @@ namespace ftk
         return p.last < p.actions.size() ? p.actions[p.last] : nullptr;
     }
 
+    const std::vector<size_t>& ChoiceToolButton::getDividers() const
+    {
+        return _p->dividers;
+    }
+
+    void ChoiceToolButton::setDividers(const std::vector<size_t>& value)
+    {
+        _p->dividers = value;
+    }
+
     const std::shared_ptr<ToolButton>& ChoiceToolButton::getButton() const
     {
         return _p->button;
@@ -171,9 +184,14 @@ namespace ftk
             return;
         }
         p.menu = Menu::create(context);
-        for (const auto& action : p.actions)
+        for (size_t i = 0; i < p.actions.size(); ++i)
         {
-            p.menu->addAction(action);
+            if (i > 0 &&
+                std::find(p.dividers.begin(), p.dividers.end(), i) != p.dividers.end())
+            {
+                p.menu->addDivider();
+            }
+            p.menu->addAction(p.actions[i]);
         }
         std::weak_ptr<ChoiceToolButton> weak(
             std::dynamic_pointer_cast<ChoiceToolButton>(shared_from_this()));

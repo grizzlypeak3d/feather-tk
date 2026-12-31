@@ -45,6 +45,13 @@ namespace ftk
         //! one checked last.
         FTK_UI_API std::shared_ptr<Action> getCurrent() const;
 
+        //! Get the dividers.
+        FTK_UI_API const std::vector<size_t>& getDividers() const;
+
+        //! Set the dividers: the list has a divider before each of the
+        //! actions at these indices, for a choice that is made of groups.
+        FTK_UI_API void setDividers(const std::vector<size_t>&);
+
         //! Get the button.
         FTK_UI_API const std::shared_ptr<ToolButton>& getButton() const;
 

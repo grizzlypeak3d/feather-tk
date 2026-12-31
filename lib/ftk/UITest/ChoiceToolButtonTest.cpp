@@ -88,6 +88,16 @@ namespace ftk
             button->click();
             FTK_CHECK(actions[2]->isChecked());
 
+            // The list, with a divider before the last action.
+            FTK_CHECK(widget->getDividers().empty());
+            widget->setDividers({ 2 });
+            FTK_CHECK(std::vector<size_t>({ 2 }) == widget->getDividers());
+            const V2I menuButtonPos = center(widget->getMenuButton()->getGeometry());
+            window->click(menuButtonPos);
+            app->tick();
+            window->click(menuButtonPos);
+            app->tick();
+
             // Disabled, the button is too; the list is while any is not.
             actions[2]->setEnabled(false);
             FTK_CHECK(!button->isEnabled());
