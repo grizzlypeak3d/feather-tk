@@ -219,6 +219,34 @@ namespace ftk
             FTK_CHECK(std::abs(one.r - .75F) < .001F);
             const Color4F outside = buffer->getPixelAverage(Box2I(8, 8, 2, 2));
             FTK_CHECK(0.F == outside.r && 0.F == outside.a);
+            // Several at once, each as getPixel() reads it, in their
+            // order, whatever row they are in; one off the buffer is zero.
+            {
+                OffscreenBufferBinding binding(buffer);
+                glEnable(GL_SCISSOR_TEST);
+                // The top row, which OpenGL counts as the last.
+                glScissor(0, 3, 4, 1);
+                glClearColor(0.F, 1.F, 0.F, 1.F);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glDisable(GL_SCISSOR_TEST);
+            }
+            const std::vector<V2I> positions =
+            {
+                V2I(3, 3), V2I(0, 0), V2I(9, 9), V2I(0, 1), V2I(3, 0)
+            };
+            const std::vector<Color4F> colors = buffer->getPixels(positions);
+            FTK_CHECK(positions.size() == colors.size());
+            for (size_t i = 0; i < positions.size() && i < colors.size(); ++i)
+            {
+                const Color4F single = 2 == i ?
+                    Color4F(0.F, 0.F, 0.F, 0.F) :
+                    buffer->getPixel(positions[i]);
+                FTK_CHECK(std::abs(colors[i].r - single.r) < .001F);
+                FTK_CHECK(std::abs(colors[i].g - single.g) < .001F);
+                FTK_CHECK(std::abs(colors[i].a - single.a) < .001F);
+            }
+            FTK_CHECK(colors[1].g > .99F && colors[1].r < .01F);
+            FTK_CHECK(std::abs(colors[3].r - .25F) < .001F);
             {
                 OffscreenBufferBinding binding(buffer);
                 glClearColor(.25F, .5F, 1.5F, 1.F);

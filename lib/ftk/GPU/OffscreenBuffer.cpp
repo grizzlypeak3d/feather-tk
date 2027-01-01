@@ -598,14 +598,32 @@ namespace ftk
             return getPixelAverage(Box2I(pos, pos));
         }
 
-        Color4F OffscreenBuffer::getPixelAverage(const Box2I& value) const
+        std::vector<Color4F> OffscreenBuffer::getPixels(const std::vector<V2I>& positions) const
         {
             FTK_P();
-            Color4F out;
-            const Box2I box = intersect(
-                value,
-                Box2I(0, 0, p.size.w, p.size.h));
-            if (box.w() < 1 || box.h() < 1)
+            std::vector<Color4F> out(positions.size());
+            // The box that holds the positions that are in the buffer.
+            Box2I box(0, 0, 0, 0);
+            bool first = true;
+            for (const auto& pos : positions)
+            {
+                if (pos.x < 0 || pos.y < 0 || pos.x >= p.size.w || pos.y >= p.size.h)
+                {
+                    continue;
+                }
+                if (first)
+                {
+                    box = Box2I(pos, pos);
+                    first = false;
+                }
+                else
+                {
+                    box = Box2I(
+                        V2I(std::min(box.min.x, pos.x), std::min(box.min.y, pos.y)),
+                        V2I(std::max(box.max.x, pos.x), std::max(box.max.y, pos.y)));
+                }
+            }
+            if (first)
             {
                 return out;
             }
@@ -641,17 +659,57 @@ namespace ftk
             SDL_BlitGPUTexture(cmd, &blit);
             const auto image = download(device, cmd, tmp, box.size(), ImageType::RGBA_F32);
             SDL_ReleaseGPUTexture(device, tmp);
+            // The rows come back from the top.
             const float* data = reinterpret_cast<const float*>(image->getData());
-            const size_t count = static_cast<size_t>(box.w()) * box.h();
-            double sum[4] = { 0.0, 0.0, 0.0, 0.0 };
-            for (size_t i = 0; i < count; ++i)
+            const size_t w = box.w();
+            auto finite = [](float v) { return std::isnan(v) || std::isinf(v) ? 0.F : v; };
+            for (size_t i = 0; i < positions.size(); ++i)
             {
-                for (size_t c = 0; c < 4; ++c)
+                const V2I& pos = positions[i];
+                if (!contains(box, pos))
                 {
-                    const float v = data[i * 4 + c];
-                    sum[c] += std::isnan(v) || std::isinf(v) ? 0.F : v;
+                    continue;
+                }
+                const float* sample =
+                    data + ((pos.y - box.min.y) * w + (pos.x - box.min.x)) * 4;
+                out[i] = Color4F(
+                    finite(sample[0]),
+                    finite(sample[1]),
+                    finite(sample[2]),
+                    finite(sample[3]));
+            }
+            return out;
+        }
+
+        Color4F OffscreenBuffer::getPixelAverage(const Box2I& value) const
+        {
+            FTK_P();
+            Color4F out;
+            const Box2I box = intersect(
+                value,
+                Box2I(0, 0, p.size.w, p.size.h));
+            if (box.w() < 1 || box.h() < 1)
+            {
+                return out;
+            }
+            std::vector<V2I> positions;
+            positions.reserve(static_cast<size_t>(box.w()) * box.h());
+            for (int y = box.min.y; y <= box.max.y; ++y)
+            {
+                for (int x = box.min.x; x <= box.max.x; ++x)
+                {
+                    positions.push_back(V2I(x, y));
                 }
             }
+            double sum[4] = { 0.0, 0.0, 0.0, 0.0 };
+            for (const auto& color : getPixels(positions))
+            {
+                sum[0] += color.r;
+                sum[1] += color.g;
+                sum[2] += color.b;
+                sum[3] += color.a;
+            }
+            const double count = static_cast<double>(positions.size());
             out = Color4F(
                 static_cast<float>(sum[0] / count),
                 static_cast<float>(sum[1] / count),

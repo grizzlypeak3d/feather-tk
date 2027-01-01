@@ -726,9 +726,30 @@ namespace
         // and the part of a box that is off the buffer left out.
         const Color4F all = buffer->getPixelAverage(Box2I(0, 0, 16, 16));
         const Color4F edge = buffer->getPixelAverage(Box2I(12, -4, 16, 8));
+        // Several at once, each in its own row and column: a second
+        // rectangle makes the top rows different from the bottom ones.
+        render->setTarget(buffer);
+        render->begin(buffer->getSize());
+        render->drawImage(image, Box2F(0, 0, 16, 16));
+        render->drawRect(Box2F(8, 0, 8, 16), Color4F(1.F, 0.F, 0.F));
+        render->drawRect(Box2F(0, 0, 16, 4), Color4F(0.F, 1.F, 0.F));
+        render->end();
+        const std::vector<V2I> positions =
+        {
+            V2I(2, 1), V2I(12, 1), V2I(2, 12), V2I(12, 12), V2I(40, 40)
+        };
+        const std::vector<Color4F> colors = buffer->getPixels(positions);
+        const bool several =
+            5 == colors.size() &&
+            colors[0].g > .99F && colors[0].r < .01F &&
+            colors[1].g > .99F && colors[1].r < .01F &&
+            colors[2].g < .01F && colors[2].r < .01F &&
+            colors[3].g < .01F && colors[3].r > .99F &&
+            0.F == colors[4].a;
         const bool average =
             std::abs(all.r - .5F) < .01F &&
-            edge.r > .99F;
+            edge.r > .99F &&
+            several;
         const bool out = 2 == refused && left.r < .01F && right.r > .99F && average;
         std::cout << "Larger than a texture: " << (out ? "refused" : "not refused") << std::endl;
         return out;

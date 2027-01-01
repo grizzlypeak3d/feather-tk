@@ -105,6 +105,11 @@ namespace ftk
             //! values past one and below zero are kept.
             FTK_GPU_API Color4F getPixel(const V2I&) const;
 
+            //! Read several pixels back in one go, as getPixel() reads one:
+            //! the colors of the positions, in their order. A position
+            //! outside the buffer gives zero.
+            FTK_GPU_API std::vector<Color4F> getPixels(const std::vector<V2I>&) const;
+
             //! Read a box of pixels back and get their average, as
             //! getPixel() gets one. The part of the box that is outside
             //! the buffer is left out, and a box wholly outside gives zero.
