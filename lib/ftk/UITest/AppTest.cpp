@@ -70,6 +70,7 @@ namespace ftk
                 _print(Format("Display scale: {0}").arg(window->getDisplayScale()));
 
                 app->run();
+                FTK_CHECK(window->observeHDR()->get() == window->getHDR());
                 app->exit();
                 window->close();
             }

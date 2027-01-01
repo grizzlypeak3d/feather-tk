@@ -212,6 +212,7 @@ namespace ftk
                 arg(gpu::getLabel(p.gpuComposition)).
                 arg(p.gpuWhiteLevel).
                 arg(p.gpuHeadroom));
+            _setHDR(getHDR());
         }
 #endif // FTK_GPU
 
@@ -1055,6 +1056,13 @@ namespace ftk
                             arg(p.gpuHeadroom));
                 }
             }
+        }
+        // Here rather than with the swapchain's change above: a swapchain
+        // that was asked for by name stays as it is while the display's
+        // HDR is turned on and off under it.
+        if (!isOffscreen())
+        {
+            _setHDR(getHDR());
         }
 
         const Size2I& bufferSize = getBufferSize();

@@ -87,6 +87,7 @@ namespace ftk
         std::shared_ptr<Observable<WindowBufferType> > bufferType;
         std::shared_ptr<Observable<bool> > dither;
         std::shared_ptr<Observable<float> > displayScale;
+        std::shared_ptr<Observable<WindowHDR> > hdr;
         std::function<void(void)> closeCallback;
         std::function<void(bool)> fullScreenCallback;
 
@@ -167,6 +168,7 @@ namespace ftk
         p.bufferType = Observable<WindowBufferType>::create(getWindowBufferTypeDefault());
         p.dither = Observable<bool>::create(false);
         p.displayScale = Observable<float>::create(1.F);
+        p.hdr = Observable<WindowHDR>::create(WindowHDR());
 
         setBackgroundRole(ColorRole::Window);
 
@@ -529,6 +531,16 @@ namespace ftk
     WindowHDR IWindow::getHDR() const
     {
         return WindowHDR();
+    }
+
+    std::shared_ptr<IObservable<WindowHDR> > IWindow::observeHDR() const
+    {
+        return _p->hdr;
+    }
+
+    void IWindow::_setHDR(const WindowHDR& value)
+    {
+        _p->hdr->setIfChanged(value);
     }
 
     std::vector<std::pair<std::string, std::string> > IWindow::getWindowInfo() const

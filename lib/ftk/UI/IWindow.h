@@ -407,6 +407,11 @@ namespace ftk
         //! than white, by how much, and what white is where that is known.
         FTK_UI_API virtual WindowHDR getHDR() const;
 
+        //! Observe what the window can show past the white of the user
+        //! interface. It changes when the window is moved to another
+        //! display, or the display's HDR is turned on or off.
+        FTK_UI_API std::shared_ptr<IObservable<WindowHDR> > observeHDR() const;
+
         //! Get the window information.
         FTK_UI_API virtual std::vector<std::pair<std::string, std::string> > getWindowInfo() const;
 
@@ -430,6 +435,9 @@ namespace ftk
         //! show or hide acts on stale state and feeds back -- hiding the
         //! application on macOS turned into an endless shown/hidden loop.
         FTK_UI_API void _setVisibleFromEvent(bool);
+
+        //! The platform reported what the window can show past white.
+        FTK_UI_API void _setHDR(const WindowHDR&);
 
         //! The platform reported the window entered or left full screen.
         FTK_UI_API void _fullScreenFromEvent(bool);
