@@ -3,6 +3,7 @@
 
 #include <ftk/GLTest/RenderTest.h>
 
+#include <ftk/GL/Init.h>
 #include <ftk/GL/OffscreenBuffer.h>
 #include <ftk/GL/Render.h>
 #include <ftk/GL/Texture.h>
@@ -315,6 +316,55 @@ namespace ftk
                 FTK_CHECK(count - 1 == Render::getTextureCacheCount());
                 FTK_CHECK(255 == draw(ImageFilter::Nearest, true));
                 FTK_CHECK(255 == draw(ImageFilter::Nearest, false));
+            }
+            if (!gl::isGLES())
+            {
+                // The 32-bit integer types are drawn as zero to one, as the
+                // 8 and 16-bit ones are: a quarter and three quarters, in
+                // each channel count. They were black: the textures were
+                // integer ones, which nothing samples.
+                auto window = createWindow(_context);
+                const Size2I size(16, 16);
+                auto buffer = OffscreenBuffer::create(size);
+                OffscreenBufferBinding bufferBinding(buffer);
+                auto render = Render::create(logSystem, fontSystem);
+                for (const ImageType type :
+                    {
+                        ImageType::L_U32,
+                        ImageType::LA_U32,
+                        ImageType::RGB_U32,
+                        ImageType::RGBA_U32
+                    })
+                {
+                    const int channels = getChannelCount(type);
+                    auto image = Image::create(2, 1, type);
+                    uint32_t* p = reinterpret_cast<uint32_t*>(image->getData());
+                    for (int c = 0; c < channels; ++c)
+                    {
+                        // The last channel of two and of four is the alpha.
+                        const bool alpha = (2 == channels || 4 == channels) && c == channels - 1;
+                        p[c] = alpha ? 0xFFFFFFFF : 0x40000000;
+                        p[channels + c] = alpha ? 0xFFFFFFFF : 0xC0000000;
+                    }
+                    render->begin(size);
+                    render->clearViewport(Color4F(0.F, 0.F, 0.F, 1.F));
+                    ImageOptions imageOptions;
+                    imageOptions.imageFilters.minify = ImageFilter::Nearest;
+                    imageOptions.imageFilters.magnify = ImageFilter::Nearest;
+                    render->drawImage(
+                        image,
+                        Box2F(0.F, 0.F, 16.F, 16.F),
+                        Color4F(1.F, 1.F, 1.F, 1.F),
+                        imageOptions);
+                    render->end();
+                    auto out = buffer->read(ImageInfo(size, ImageType::RGBA_U8));
+                    const uint8_t* d = out->getData();
+                    const int left = d[(8 * 16 + 4) * 4];
+                    const int right = d[(8 * 16 + 12) * 4];
+                    _print(Format("{0}: {1} {2}").arg(type).arg(left).arg(right));
+                    FTK_CHECK(std::abs(left - 64) <= 2);
+                    FTK_CHECK(std::abs(right - 191) <= 2);
+                }
             }
             {
                 // The chroma of 4:2:2 and 4:2:0 pictures is drawn where it

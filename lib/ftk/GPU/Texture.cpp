@@ -45,9 +45,26 @@ namespace ftk
                 case ImageType::RGBA_F16: out = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT; break;
                 case ImageType::RGB_F32:
                 case ImageType::RGBA_F32: out = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT; break;
+                // There is no normalized 32-bit format, so the 32-bit
+                // integer types are kept as float, each sample taken to
+                // zero to one as it is copied; see isUInt32().
+                case ImageType::L_U32: out = SDL_GPU_TEXTUREFORMAT_R32_FLOAT; break;
+                case ImageType::LA_U32: out = SDL_GPU_TEXTUREFORMAT_R32G32_FLOAT; break;
+                case ImageType::RGB_U32:
+                case ImageType::RGBA_U32: out = SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT; break;
                 default: break;
                 }
                 return out;
+            }
+
+            // Whether a type's samples are 32-bit integers.
+            bool isUInt32(ImageType value)
+            {
+                return
+                    ImageType::L_U32 == value ||
+                    ImageType::LA_U32 == value ||
+                    ImageType::RGB_U32 == value ||
+                    ImageType::RGBA_U32 == value;
             }
 
             // The bytes of a channel.
@@ -505,7 +522,9 @@ namespace ftk
         {
             FTK_P();
             Upload out;
-            if (!info.isValid() || getFormat(info.type) != getFormat(p.info.type))
+            if (!info.isValid() ||
+                getFormat(info.type) != getFormat(p.info.type) ||
+                isUInt32(info.type) != isUInt32(p.info.type))
             {
                 return out;
             }
@@ -597,7 +616,38 @@ namespace ftk
             // keeps them.
             const auto rows = [&](int row0, int row1)
             {
-                if (p.half)
+                if (isUInt32(info.type))
+                {
+                    // Each integer as the float from zero to one it is
+                    // kept as, or the half float of that, and one for a
+                    // fourth channel that was not there.
+                    const size_t dstChannels = 3 == channels ? 4 : channels;
+                    const double scale = 1.0 / 4294967295.0;
+                    for (int row = row0; row < row1; ++row)
+                    {
+                        const uint32_t* s = reinterpret_cast<const uint32_t*>(data + row * srcRow);
+                        uint8_t* d = dst + row * dstRow;
+                        for (int i = 0; i < w; ++i, s += channels)
+                        {
+                            float f[4] = { 0.F, 0.F, 0.F, 1.F };
+                            for (int c = 0; c < channels; ++c)
+                            {
+                                f[c] = static_cast<float>(s[c] * scale);
+                            }
+                            if (p.halfFloat)
+                            {
+                                floatToHalf(f, reinterpret_cast<uint16_t*>(d), dstChannels);
+                                d += dstChannels * sizeof(uint16_t);
+                            }
+                            else
+                            {
+                                std::memcpy(d, f, dstChannels * sizeof(float));
+                                d += dstChannels * sizeof(float);
+                            }
+                        }
+                    }
+                }
+                else if (p.half)
                 {
                     // Each value as the half float it is kept as, and one
                     // for a fourth channel that was not there.

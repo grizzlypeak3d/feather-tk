@@ -191,32 +191,37 @@ namespace ftk
 
         unsigned int getTextureInternalFormat(TextureType type)
         {
+            // The 32-bit integer types are kept as 32-bit float. There is
+            // no normalized 32-bit format, and the integer formats are
+            // not what the shaders sample; given unsigned integers for a
+            // float format OpenGL takes them as zero to one, as it does
+            // 8 and 16-bit ones.
             static const std::array<GLenum, static_cast<size_t>(TextureType::Count)> gl =
             {
                 GL_NONE,
 
                 GL_R8,
                 GL_R16,
-                GL_R32I,
+                GL_R32F,
                 GL_R16F,
                 GL_R32F,
 
                 GL_RG8,
                 GL_RG16,
-                GL_RG32I,
+                GL_RG32F,
                 GL_RG16F,
                 GL_RG32F,
 
                 GL_RGB8,
                 GL_RGB10,
                 GL_RGB16,
-                GL_RGB32I,
+                GL_RGB32F,
                 GL_RGB16F,
                 GL_RGB32F,
 
                 GL_RGBA8,
                 GL_RGBA16,
-                GL_RGBA32I,
+                GL_RGBA32F,
                 GL_RGBA16F,
                 GL_RGBA32F
             };

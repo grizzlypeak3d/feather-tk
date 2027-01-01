@@ -755,6 +755,60 @@ namespace
         return out;
     }
 
+    // The 32-bit integer types are drawn as zero to one, as the 8 and
+    // 16-bit ones are: there is no texture format for them, so they are
+    // kept as float. A picture of a quarter and of three quarters, in each
+    // channel count.
+    bool uint32(const std::shared_ptr<gpu::System>& system)
+    {
+        bool out = true;
+        auto buffer = gpu::OffscreenBuffer::create(system, Size2I(16, 16), gpu::BufferType::RGBA_F32);
+        auto render = gpu::Render::create(system, nullptr, nullptr);
+        for (const ImageType type :
+            {
+                ImageType::L_U32,
+                ImageType::LA_U32,
+                ImageType::RGB_U32,
+                ImageType::RGBA_U32
+            })
+        {
+            const int channels = getChannelCount(type);
+            auto image = Image::create(2, 1, type);
+            uint32_t* p = reinterpret_cast<uint32_t*>(image->getData());
+            for (int c = 0; c < channels; ++c)
+            {
+                // The last channel of two and of four is the alpha.
+                const bool alpha = (2 == channels || 4 == channels) && c == channels - 1;
+                p[c] = alpha ? 0xFFFFFFFF : 0x40000000;
+                p[channels + c] = alpha ? 0xFFFFFFFF : 0xC0000000;
+            }
+            ImageOptions imageOptions;
+            imageOptions.imageFilters.minify = ImageFilter::Nearest;
+            imageOptions.imageFilters.magnify = ImageFilter::Nearest;
+            render->setTarget(buffer);
+            render->begin(buffer->getSize());
+            render->drawImage(image, Box2F(0, 0, 16, 16), Color4F(1.F, 1.F, 1.F), imageOptions);
+            render->end();
+            const Color4F left = buffer->getPixel(V2I(4, 8));
+            const Color4F right = buffer->getPixel(V2I(12, 8));
+            const bool drawn =
+                std::abs(left.r - .25F) < .01F &&
+                std::abs(right.r - .75F) < .01F &&
+                std::abs(left.b - .25F) < .01F &&
+                std::abs(right.b - .75F) < .01F &&
+                left.a > .99F;
+            if (!drawn)
+            {
+                std::cout << "32-bit integer " << type << ": " <<
+                    left.r << " " << left.g << " " << left.b << " " << left.a << ", " <<
+                    right.r << " " << right.g << " " << right.b << " " << right.a << std::endl;
+            }
+            out &= drawn;
+        }
+        std::cout << "32-bit integer images: " << (out ? "drawn" : "not drawn") << std::endl;
+        return out;
+    }
+
     // More images in one pass than the texture cache holds: each has to
     // come out as itself. A draw is kept until the pass is written, and
     // the cache lets go of a texture as soon as another needs the room, so
@@ -1202,6 +1256,7 @@ int main(int argc, char** argv)
             eviction(context->getSystem<gpu::System>()) &&
             pool(context->getSystem<gpu::System>()) &&
             readback(context->getSystem<gpu::System>()) &&
+            uint32(context->getSystem<gpu::System>()) &&
             present(context->getSystem<gpu::System>()) &&
             swapchain(context->getSystem<gpu::System>());
 
