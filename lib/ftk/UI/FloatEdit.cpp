@@ -11,13 +11,18 @@
 
 #include <ftk/Core/Format.h>
 
+#include <algorithm>
+#include <cmath>
+
 namespace ftk
 {
     struct FloatEdit::Private
     {
         std::shared_ptr<FloatModel> model;
-        int digits = 3;
         int precision = 2;
+        //! The room the field is given: for a number of the ordinary
+        //! kind, or what setFormat() was given.
+        std::string format = "00000.00";
 
         std::shared_ptr<LineEdit> lineEdit;
         std::shared_ptr<IncButtons> incButtons;
@@ -43,7 +48,7 @@ namespace ftk
         p.lineEdit->setSelectAllOnFocus(true);
         p.lineEdit->getModel()->setRegex("[0-9\\-\\.]+");
         p.lineEdit->setFont(FontType::Mono);
-        p.lineEdit->setFormat("00000.00");
+        p.lineEdit->setFormat(p.format);
 
         p.incButtons = IncButtons::create(context);
 
@@ -93,9 +98,9 @@ namespace ftk
 
         p.rangeObserver = Observer<RangeF>::create(
             p.model->observeRange(),
-            [this](const RangeF& value)
+            [this](const RangeF&)
             {
-                _p->digits = digits(value.max());
+                _formatUpdate();
                 setSizeUpdate();
                 _textUpdate();
             });
@@ -207,17 +212,22 @@ namespace ftk
         if (value == p.precision)
             return;
         p.precision = value;
+        _formatUpdate();
         _textUpdate();
     }
 
     const std::string& FloatEdit::getFormat() const
     {
-        return _p->lineEdit->getFormat();
+        return _p->format;
     }
 
     void FloatEdit::setFormat(const std::string& value)
     {
-        _p->lineEdit->setFormat(value);
+        FTK_P();
+        if (value == p.format)
+            return;
+        p.format = value;
+        _formatUpdate();
     }
 
     FontType FloatEdit::getFont() const
@@ -286,6 +296,34 @@ namespace ftk
     void FloatEdit::keyReleaseEvent(KeyEvent& event)
     {
         event.accept = true;
+    }
+
+    void FloatEdit::_formatUpdate()
+    {
+        FTK_P();
+        // The field has the room its format asks for, and more where the
+        // ends of the range, written as the value is, are longer: a
+        // number that did not fit was cut off. No more than so many
+        // characters, which a range without limits would otherwise ask
+        // for.
+        const size_t max = 24;
+        size_t size = p.format.size();
+        if (p.model)
+        {
+            const RangeF& range = p.model->getRange();
+            for (const float value : { range.min(), range.max() })
+            {
+                if (std::isfinite(value))
+                {
+                    size = std::max(
+                        size,
+                        Format("{0}").arg(value, p.precision).str().size());
+                }
+            }
+        }
+        size = std::min(size, std::max(max, p.format.size()));
+        p.lineEdit->setFormat(
+            size > p.format.size() ? std::string(size, '0') : p.format);
     }
 
     void FloatEdit::_textUpdate()

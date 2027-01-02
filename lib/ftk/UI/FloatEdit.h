@@ -107,7 +107,9 @@ namespace ftk
         //! Get the formatting text.
         FTK_UI_API const std::string& getFormat() const;
 
-        //! Set the formatting text.
+        //! Set the formatting text: the room the field is given. It is
+        //! given more where the ends of the range, written to the
+        //! precision, are longer than the text.
         FTK_UI_API void setFormat(const std::string&);
 
         //! Get the font, the monospace font by default.
@@ -123,6 +125,7 @@ namespace ftk
         void keyReleaseEvent(KeyEvent&) override;
 
     private:
+        void _formatUpdate();
         void _textUpdate();
 
         FTK_PRIVATE();

@@ -66,6 +66,36 @@ namespace ftk
                 edit->setFont(FontType::Regular);
                 FTK_CHECK(FontType::Regular == edit->getFont());
                 edit->setFont(FontType::Mono);
+
+                // The field is as wide as its format while the range fits
+                // in it, and wider for a range whose ends are longer, or
+                // that are written to more places: a number that did not
+                // fit was cut off.
+                edit->setRange(0.F, 1.F);
+                app->tick();
+                const int w = edit->getSizeHint().w;
+                FTK_CHECK("00000.00" == edit->getFormat());
+                edit->setRange(0.F, 99999.F);
+                app->tick();
+                FTK_CHECK(w == edit->getSizeHint().w);
+                edit->setRange(0.F, 10000000000.F);
+                app->tick();
+                const int wide = edit->getSizeHint().w;
+                FTK_CHECK(wide > w);
+                edit->setRange(0.F, 1.F);
+                app->tick();
+                FTK_CHECK(w == edit->getSizeHint().w);
+                edit->setPrecision(9);
+                app->tick();
+                FTK_CHECK(edit->getSizeHint().w > w);
+                edit->setPrecision(2);
+                app->tick();
+                FTK_CHECK(w == edit->getSizeHint().w);
+                // A format of its own is kept, and still made room in.
+                edit->setFormat("000.0");
+                app->tick();
+                FTK_CHECK(edit->getSizeHint().w < w);
+                FTK_CHECK("000.0" == edit->getFormat());
             }
         }
     }
