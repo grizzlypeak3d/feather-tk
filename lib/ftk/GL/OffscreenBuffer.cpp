@@ -669,6 +669,28 @@ namespace ftk
                 }
                 return true;
             }
+            if (isGLES() &&
+                !isFloat(getImageType(p.info.type)) &&
+                ImageType::RGBA_F32 == info.type)
+            {
+                // And the other way: a fixed point buffer is read as
+                // bytes, and made floats here.
+                std::vector<uint8_t> rgba(
+                    static_cast<size_t>(info.size.w) * info.size.h * 4);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, info.size.w, info.size.h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+                const size_t rowBytes = out->getByteCount() / info.size.h;
+                for (int y = 0; y < info.size.h; ++y)
+                {
+                    const uint8_t* in = rgba.data() + static_cast<size_t>(y) * info.size.w * 4;
+                    float* row = reinterpret_cast<float*>(out->getData() + y * rowBytes);
+                    for (int x = 0; x < info.size.w * 4; ++x)
+                    {
+                        row[x] = in[x] / 255.F;
+                    }
+                }
+                return true;
+            }
             if (!isGLES())
             {
                 glPixelStorei(GL_PACK_SWAP_BYTES, info.layout.endian != getEndian());
@@ -745,14 +767,36 @@ namespace ftk
             }
             // OpenGL counts rows from the bottom, so the first row that
             // comes back is the last of the box.
-            glReadPixels(
-                box.min.x,
-                p.info.size.h - 1 - box.max.y,
-                box.w(),
-                box.h(),
-                GL_RGBA,
-                GL_FLOAT,
-                samples.data());
+            if (isGLES() && !isFloat(getImageType(p.info.type)))
+            {
+                // OpenGL ES reads a fixed point buffer only as bytes (a
+                // desktop driver converts): asked for floats it gives an
+                // error and nothing, and every pixel came back as zero.
+                std::vector<uint8_t> bytes(w * h * 4, 0);
+                glReadPixels(
+                    box.min.x,
+                    p.info.size.h - 1 - box.max.y,
+                    box.w(),
+                    box.h(),
+                    GL_RGBA,
+                    GL_UNSIGNED_BYTE,
+                    bytes.data());
+                for (size_t i = 0; i < samples.size(); ++i)
+                {
+                    samples[i] = bytes[i] / 255.F;
+                }
+            }
+            else
+            {
+                glReadPixels(
+                    box.min.x,
+                    p.info.size.h - 1 - box.max.y,
+                    box.w(),
+                    box.h(),
+                    GL_RGBA,
+                    GL_FLOAT,
+                    samples.data());
+            }
             auto finite = [](float v) { return std::isnan(v) || std::isinf(v) ? 0.F : v; };
             for (size_t i = 0; i < positions.size(); ++i)
             {
